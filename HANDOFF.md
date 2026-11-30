@@ -3414,3 +3414,24 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\agentask-relay
 - 执行链：`project_list` 先读，唯一匹配 id=`2565`（sigma-file-manager，workspace_dir=`F:\soft\00selfmade\filemanager\sigma-file-manager`，8 会话）→ `project_rename(project=2565, name="filemanager·接力留证")` 返回 `ok=true` → **独立回读** `project_list` 复核：id2565 名称已为「filemanager·接力留证」、workspace_dir 未变、session_count=8 未变；id7 `filemanager`（187 会话）不受影响。
 - 语义边界：只改侧栏显示名；会话归属、磁盘文件、台账均未动。未来新链仍按 B38 host-project 机制传 id7 注册行原文归入 filemanager，与本节点改名无关。
 - **仍悬置（更新）**：③ 已闭合（改名执行完毕）；余 ① 旧台账归档批准；② 本仓 B36~B38＋留证的未提交变更 commit/push 处置；④ cc-haha 多环真链（花钱）。
+
+### B38 补记6（2026-11-30 发布收口：commit＋push＋README 完善＋GitHub 侧信息；悬置②闭合）
+
+**背景与授权**：用户明确指令（原话「请commit，提交到github，并完善项目的 readme文档，补充这个项目的价值、优势、使用方法。请同时在 https://github.com/kizemo/ 中，补充这个项目的信息。」，2026-11-30 约 13:38）。授权范围＝本仓文件＋GitHub 侧写动作（repo 元数据、kizemo/kizemo profile 仓库）。
+
+**commit#1（已推送）**：`7a20215`「B36~B38: dual-root publish, cc-haha runtime, host-project gate; README value/usage refresh; evidence」，165 files / +17046 / −189；push `70c942b..7a20215 main->main` 首推即成（未用 postBuffer 重试）。内容＝B36~B38 工具改动、两份 README 重写、HANDOFF 补记1~5、reports/ 留证（含 b38-ecclaw-backup 整树，敏感扫描零凭据命中）、tool/references/selftest-b36/b37/b38。
+
+**README（盘上回读）**：README.md=16608 B、README.zh-CN.md=15210 B。新增＝价值/优势/使用方法、5 运行时（含 cc-haha）、`-HostProject` 宿主闸门、双技能根发布（B36）、selftest 新口径 **588 assertions / 0 failures / EXIT=0**（B36 562/0 → B37 575/0 → B38 588/0）。
+
+**门禁（commit#1 前）**：publish verify STATUS=OK fail=0 warn=2（仅 examples SNAPSHOT_DRIFT，家规8 预期）；mirror_in_sync files=124；refresh-manifest FILE_COUNT=396 ENTRY_COUNT=396 INVARIANT_OK=True BOM_FILES=0 PS1_NON_ASCII_FILES=0 MD_TXT_CR_TOTAL=0 verdict=PASS。**未重跑 selftest 的理由**：本轮只改 README/HANDOFF/reports 留证，未动 `tool\`/`device\` 本体（家规1 触发条件不满足）；B38 selftest 588/0 已于本轮早前真跑并 publish 双技能根。
+
+**GitHub 侧（已执行＋独立回读）**：
+
+- `gh repo edit kizemo/agentask-relay` EDIT_EXIT=0：description（英文一句话，含五运行时）＋11 topics（agents / automation / claude-code / codex / developer-tools / mcode / multi-agent / openclaw / powershell / relay / unattended）；`gh repo view` 回读一致。
+- `gh repo list kizemo --visibility public` **PUBLIC_COUNT=23**（profile 旧口径 15 已过期）；原始 JSON 留证 `reports\github-profile-repos-2026-11-30.json`（name / licenseInfo / primaryLanguage / description）。
+- 索引缺席核实：media-to-doc、media-to-doc-ui＝**HTTP 404（仓库已删除）**；loop-engineering＝**private=true（转私有）**。4 个 fork 坐实：winget-pkgs←microsoft/winget-pkgs、awesome-free-apps←Axorax、awesome-windows←thechampagne、awesome-tauri-apps←chrysler-stone。
+- profile 仓库（克隆 `F:\soft\00selfmade\kizemo-profile`）README 更新并推送：commit=`1f6423a`（eff91cf..1f6423a main，+21/−10，PORCELAIN_AFTER=0）。改动＝badge/索引/统计 15→23；索引重建为 23 行（移除 3 个非公开仓库，新增 agentask-relay、ecclaw 等 11 行，fork 标注上游）；Agent Skills 表＋「做工具的人」第 4 条加 agentask-relay；协议分布改 GitHub API 口径（GPL-3.0×2 · MIT×3 · CC0-1.0×1 · 其他×4 · 无声明×13）；FIG.06 media-to-doc 保留＋加 404 注记（是否整体撤下属用户编辑裁决，未代决）。
+
+**commit#2**：本补记＋MANIFEST 刷新＋留证 json（hash 见收口回答与 git log）。
+
+**仍悬置（更新）**：② 已闭合（7a20215 已推送＋GitHub 侧信息已补）；余 ① filemanager 旧台账归档批准（起新链前置）；④ cc-haha 多环真链（花钱，人工验收点）。新增 ⑤ profile 编辑裁决：FIG.06 media-to-doc（仓库已删）与 loop-engineering 技能表行（仓库转私有）是否整体撤下。

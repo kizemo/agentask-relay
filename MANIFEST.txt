@@ -1,5 +1,5 @@
 # MANIFEST.txt - agentask-relay relay corpus (content inventory, self-excluded)
-# generated: 2026-11-30 13:48:26
+# generated: 2026-11-30 13:56:55
 # format: sha16(sha256 first 16 hex) | bytes | relpath   [LF, no BOM]
 # refresh: pwsh -File scripts\refresh-manifest.ps1  (run last in any round)
 F411F9554EC9F026 | 378 | .gitattributes
@@ -29,7 +29,7 @@ E0C4FCB8A430C339 | 33859 | examples\practilog\docs\relay\stage-4-implementation.
 0317EC1D3467ABD1 | 6269 | examples\practilog\docs\relay\supervision-2026-11-24.md
 6B4093BF2AA506DA | 5747 | examples\practilog\docs\relay\supervision-2026-11-25.md
 F0CEB20B7E63F9AB | 392 | handoff-2026-11-28.md
-C8D8947C3F4DC662 | 320363 | HANDOFF.md
+F76E20E6D55FF496 | 324063 | HANDOFF.md
 96347932F64A48DA | 42594 | protocol\AGENT-RELAY.md
 7A9F0F01D624E1D0 | 1823 | protocol\practilog-agents-pointer.md
 1821AF57663BA1FD | 1336 | protocol\probe-ws\AGENTS.md
@@ -187,6 +187,7 @@ DD3C3E01B8D3B04B | 1365 | reports\b38-supplement-b38.md
 134AEEA5139E5EF1 | 3056 | reports\b38-verify-p7.txt
 FE6BB26856EB2064 | 4367 | reports\case27-probe.ps1
 43DC2A794553A239 | 4056 | reports\filemanager-node-audit-20261130.txt
+815224B2FDA262BC | 5228 | reports\github-profile-repos-2026-11-30.json
 855FB8CC39CC0394 | 2065 | reports\headless-drill-console.txt
 E3B0C44298FC1C14 | 0 | reports\headless-drill-run1-budget-cap\acquire.err.txt
 396C60F29AD4F74E | 324 | reports\headless-drill-run1-budget-cap\acquire.txt
