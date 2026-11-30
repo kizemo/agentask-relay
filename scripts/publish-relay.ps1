@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  One-shot release tool for the agentask-relay kit: enforce device/template identity and sync tool/ to the global skill.
+  One-shot release tool for the agentask-relay kit: enforce device/template identity and sync tool/ to every installed skill copy.
 .DESCRIPTION
   Why this exists
     Project rule 2 says: editing tool/ only takes effect after the four parts (SKILL.md, scripts/, templates/,
@@ -10,23 +10,31 @@
 
   Source of truth
     tool/templates/   is authoritative for the device copies; publish mirrors templates -> device/.
-    tool/             is authoritative for the global skill; publish mirrors tool/ -> <skill root>/.
-    The global skill is a distribution target, never an input. Use 'pull' only to rescue edits made directly there.
+    tool/             is authoritative for every installed skill; publish mirrors tool/ -> <skill root>/.
+    The installed skills are distribution targets, never inputs. Use 'pull' only to rescue edits made directly there.
     examples/practilog/** is an evidence snapshot (rule 8): drift there is reported as SNAPSHOT_DRIFT, never fixed
     and never a failure.
 
+  Two clients, one kit (B36, 2026-11-28)
+    A real machine can hold the same skill twice: the desktop profile root (found by the probe below) and a
+    Claude Code user-level skill directory beside it. Publishing only the first root left the second client on
+    the pre-fix kit while every gate stayed green, because a single-root gate cannot see the copy it never
+    opened. The mirror targets are therefore resolved by this script and compared with the exact same per-file
+    sha16 rule: drift fails 'verify' (exit 2), 'publish' copies and reads back (exit 4 on mismatch). A mirror
+    root that was named explicitly but does not exist fails as mirror_root_missing instead of being skipped.
+
   Idempotent
-    Re-running publish with nothing changed prints SYNC for every file and changes no bytes.
+    Re-running publish with nothing changed prints SYNC (and mirror_in_sync per mirror) and changes no bytes.
 
   Exit codes
     0  requested direction completed; all hard invariants hold afterwards
-    2  verify found a hard invariant violation (device vs templates)
+    2  verify found a hard invariant violation (device vs templates, tool vs installed skill or mirror)
     3  no global skill root was found by -SkillRoot, RELAY_PORT_SKILL_ROOT or the probe
     4  a copy or read failed mid-way (partial publish: re-run publish to converge)
 .PARAMETER Direction
   verify   report only, change nothing (default)
-  publish  mirror tool/templates -> device, then tool -> global skill
-  pull     mirror global skill -> tool (rescue path), then templates -> device
+  publish  mirror tool/templates -> device, then tool -> global skill, then tool -> every mirror root
+  pull     mirror global skill -> tool (rescue path), then templates -> device; mirror roots are never touched
 .PARAMETER SkillRoot
   Absolute path of the installed global skill. Resolution order (finding F4 of
   tool\references\portability-audit-2026-11-25.md, fixed 2026-11-25): this parameter >
@@ -34,16 +42,33 @@
   $env:MINIMAX_DATA_DIR, $HOME and %USERPROFILE% (each also with .minimax\.minimax and
   minimax\.minimax appended), then every filesystem drive at
   <drive>\Users\<user leaf>\.minimax\.minimax -- the active desktop profile is NOT
-  guaranteed to sit under %USERPROFILE%'s drive. Prints 'skill_root=<path> via=<source>'.
+  guaranteed to sit under %USERPROFILE%'s drive. That is the drive scan for the same
+  relative profile path. Prints 'skill_root=<path> via=<source>'.
   If several roots hold a copy it picks the most recently active profile, warns
   skill_root_ambiguous, and lists the candidates; pin it with this parameter or the
   environment variable when the heuristic would pick the wrong one.
+.PARAMETER MirrorRoot
+  One or more absolute paths of additional installed skill copies (second client).
+  Resolution order: this parameter > $env:RELAY_PORT_MIRROR_ROOTS (semicolon separated) >
+  probe. The probe looks for agentask-relay under the skills directory of the Claude Code
+  config root ($env:CLAUDE_CONFIG_DIR when set) and under .claude\skills of $HOME /
+  %USERPROFILE%. Prints 'mirror_root=<path> via=<source>' and 'mirror_count=N'. A root
+  that names the primary root is skipped, a relative root or a missing one is a failure
+  (mirror_root_not_absolute / mirror_root_missing). When the primary root is pinned by
+  parameter or environment the mirror probe is skipped on purpose
+  (mirror_probe_skipped reason=primary_pinned) so an isolated run cannot write a real
+  client directory; pass -MirrorRoot explicitly to sync one anyway.
+.PARAMETER NoMirror
+  Skip mirror resolution entirely ('mirror_skipped reason=no_mirror_switch'). Use it when
+  only the primary root should be checked.
 .PARAMETER Strict
   With verify, also fail on SNAPSHOT_DRIFT. Off by default: the examples snapshot is allowed to lag.
 .EXAMPLE
   pwsh -NoProfile -File scripts\publish-relay.ps1
 .EXAMPLE
   pwsh -NoProfile -File scripts\publish-relay.ps1 -Direction publish
+.EXAMPLE
+  pwsh -NoProfile -File scripts\publish-relay.ps1 -Direction publish -MirrorRoot <path> -NoMirror
 .NOTES
   Pure ASCII, no BOM, LF. Run scripts\refresh-manifest.ps1 after publishing.
 #>
@@ -52,6 +77,8 @@ param(
   [ValidateSet('verify', 'publish', 'pull')]
   [string]$Direction = 'verify',
   [string]$SkillRoot = '',
+  [string[]]$MirrorRoot = @(),
+  [switch]$NoMirror,
   [switch]$Strict
 )
 
@@ -155,8 +182,89 @@ Say 'INFO' ('skill_root=' + $resolvedRoot + ' via=' + $rootSource)
 $fail = 0
 $warn = 0
 
+# --- resolve the mirror skill roots (second client) ----------------------------
+# B36 (2026-11-28): the kit ships to more than one client on a real machine. The
+# desktop root above is one target; a Claude Code install keeps its user-level
+# skills under the config root's skills directory. Publishing only the first root
+# left that second client on the pre-fix kit while every gate stayed green -- a
+# gate that never opens a copy cannot report on it. Mirrors are resolved here and
+# then judged by the same per-file rule as the primary root.
+function Get-RelayMirrorCandidate {
+  $found = New-Object System.Collections.Generic.List[string]
+  $seen = @{}
+  $dirs = New-Object System.Collections.Generic.List[string]
+  if (-not [string]::IsNullOrWhiteSpace($env:CLAUDE_CONFIG_DIR)) {
+    $dirs.Add((Join-Path $env:CLAUDE_CONFIG_DIR 'skills'))
+  }
+  foreach ($v in @($HOME, $env:USERPROFILE)) {
+    if ([string]::IsNullOrWhiteSpace($v)) { continue }
+    $dirs.Add((Join-Path $v '.claude\skills'))
+  }
+  foreach ($d in $dirs) {
+    $cand = Join-Path $d 'agentask-relay'
+    $key = $cand.ToLowerInvariant()
+    if ($seen.ContainsKey($key)) { continue }
+    $seen[$key] = $true
+    if (Test-Path -LiteralPath $cand -PathType Container) { $found.Add((Get-Item -LiteralPath $cand).FullName) }
+  }
+  return $found
+}
+
+$mirrorRoots = New-Object System.Collections.Generic.List[string]
+$mirrorSeen = @{}
+if ($NoMirror) {
+  Say 'INFO' 'mirror_skipped reason=no_mirror_switch'
+  Say 'INFO' 'mirror_count=0'
+} elseif ($Direction -eq 'pull') {
+  Say 'INFO' 'mirror_skipped reason=pull_is_a_rescue_path'
+  Say 'INFO' 'mirror_count=0'
+} else {
+  # A rescue pull must have exactly one source, and an isolated run (selftest pins the
+  # primary root on purpose) must never write a real client directory by probing.
+  $candMirrors = New-Object System.Collections.Generic.List[string]
+  $mirrorSource = ''
+  if (@($MirrorRoot).Count -gt 0) {
+    $mirrorSource = 'parameter'
+    foreach ($m in @($MirrorRoot)) { $candMirrors.Add($m) }
+  } elseif (-not [string]::IsNullOrWhiteSpace($env:RELAY_PORT_MIRROR_ROOTS)) {
+    $mirrorSource = 'env'
+    foreach ($m in @($env:RELAY_PORT_MIRROR_ROOTS -split ';')) { $candMirrors.Add($m) }
+  } elseif (($rootSource -eq 'parameter') -or ($rootSource -eq 'env')) {
+    Say 'INFO' 'mirror_probe_skipped reason=primary_pinned'
+  } else {
+    $mirrorSource = 'probe'
+    foreach ($m in @(Get-RelayMirrorCandidate)) { $candMirrors.Add($m) }
+  }
+  $primaryKey = ([IO.Path]::GetFullPath($resolvedRoot)).TrimEnd('\').ToLowerInvariant()
+  foreach ($m in $candMirrors) {
+    if ([string]::IsNullOrWhiteSpace($m)) { continue }
+    if (-not [IO.Path]::IsPathRooted($m)) {
+      Say 'FAIL' ('mirror_root_not_absolute path=' + $m + ' hint=pass_an_absolute_path')
+      $fail++
+      continue
+    }
+    $full = ''
+    try { $full = [IO.Path]::GetFullPath($m) } catch { Say 'FAIL' ('mirror_root_invalid path=' + $m); $fail++; continue }
+    $key = $full.TrimEnd('\').ToLowerInvariant()
+    if ($key -eq $primaryKey) {
+      Say 'INFO' ('mirror_skip_same_as_primary path=' + $full)
+      continue
+    }
+    if ($mirrorSeen.ContainsKey($key)) { continue }
+    $mirrorSeen[$key] = $true
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) {
+      Say 'FAIL' ('mirror_root_missing path=' + $full + ' hint=create_it_or_drop_the_mirror_parameter')
+      $fail++
+      continue
+    }
+    $mirrorRoots.Add($full)
+    Say 'INFO' ('mirror_root=' + $full + ' via=' + $mirrorSource)
+  }
+  Say 'INFO' ('mirror_count=' + $mirrorRoots.Count)
+}
+
 # --- hard invariant 1: generated copies == templates ----------------------------
-# 1a: the three device scripts must be byte-identical to their templates (AGENTS.md rule 3).
+# 1a: the four device scripts must be byte-identical to their templates (AGENTS.md rule 3).
 # 1b: protocol\AGENT-RELAY.md is the human-readable mirror of the protocol that the installer
 #     actually ships (tool\templates\AGENT-RELAY.md). B3 (2026-11-25) caught the two drifting
 #     silently -- one clause lived only in the template -- and the fix was a manual re-sync
@@ -189,7 +297,7 @@ foreach ($cp in $copyPairs) {
   }
 }
 
-# --- the four parts that must reach the global skill ---------------------------
+# --- the four parts that must reach every installed skill ----------------------
 function Get-FileSet([string]$base) {
   if (-not (Test-Path -LiteralPath $base -PathType Container)) { return @() }
   return @(Get-ChildItem -LiteralPath $base -Recurse -File | ForEach-Object { $_.FullName.Substring($base.Length + 1) })
@@ -211,37 +319,69 @@ foreach ($sub in @('scripts', 'templates', 'references')) {
   }
 }
 Say 'INFO' ('tracked_files=' + $pairs.Count)
+$script:toolPairs = $pairs
+$script:toolRel = @($pairs | ForEach-Object { $_.Rel })
 
-# --- hard invariant 2: tool/ == global skill ------------------------------------
-Say 'INFO' 'invariant=tool_vs_skill kind=hard'
-foreach ($p in $pairs) {
-  $a = Stamp $p.Tool
-  $b = Stamp $p.Global
-  if ($a -eq $b) { Say 'SYNC' ($p.Rel + ' ' + $a); continue }
-  switch ($Direction) {
-    'verify' { Say 'DRIFT' ($p.Rel + ' tool=' + $a + ' skill=' + $b); $fail++ }
-    'pull' {
-      Copy-Item -LiteralPath $p.Global -Destination $p.Tool -Force
-      $c = Stamp $p.Tool
-      if ($c -ne $b) { Say 'FAIL' ('pull_failed file=' + $p.Rel); $fail++ }
-      else { Say 'PULL' ($p.Rel + ' ' + $b) }
+# --- hard invariant 2: tool/ == every installed skill copy ---------------------
+# One function, called once per root: the primary desktop skill and each mirror are
+# judged by the same rule, so a second client cannot lag behind a green primary gate.
+function Invoke-SkillSync([string]$Root, [bool]$IsPrimary) {
+  $same = 0
+  $role = 'mirror'
+  if ($IsPrimary) { $role = 'skill' }
+  foreach ($p in $script:toolPairs) {
+    $dst = Join-Path $Root $p.Rel
+    $a = Stamp $p.Tool
+    $b = Stamp $dst
+    if ($a -eq $b) {
+      if ($IsPrimary) { Say 'SYNC' ($p.Rel + ' ' + $a) } else { $same++ }
+      continue
     }
-    'publish' {
-      $dstDir = Split-Path -Parent $p.Global
-      if (-not (Test-Path -LiteralPath $dstDir -PathType Container)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
-      Copy-Item -LiteralPath $p.Tool -Destination $p.Global -Force
-      $c = Stamp $p.Global
-      if ($c -ne $a) { Say 'FAIL' ('publish_verify_failed file=' + $p.Rel + ' want=' + $a + ' got=' + $c); $fail++ }
-      else { Say 'PUBLISH' ($p.Rel + ' ' + $a) }
+    if ($Direction -eq 'verify') {
+      $line = $p.Rel + ' tool=' + $a + ' ' + $role + '=' + $b
+      if (-not $IsPrimary) { $line = $line + ' root=' + $Root }
+      Say 'DRIFT' $line
+      $script:fail++
+      continue
+    }
+    if ($Direction -eq 'pull') {
+      Copy-Item -LiteralPath $dst -Destination $p.Tool -Force
+      $c = Stamp $p.Tool
+      if ($c -ne $b) { Say 'FAIL' ('pull_failed file=' + $p.Rel + ' from=' + $Root); $script:fail++ }
+      else { Say 'PULL' ($p.Rel + ' ' + $b) }
+      continue
+    }
+    $dstDir = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $dstDir -PathType Container)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+    Copy-Item -LiteralPath $p.Tool -Destination $dst -Force
+    $c = Stamp $dst
+    if ($c -ne $a) {
+      Say 'FAIL' ('publish_verify_failed file=' + $p.Rel + ' want=' + $a + ' got=' + $c + ' root=' + $Root)
+      $script:fail++
+    } elseif ($IsPrimary) {
+      Say 'PUBLISH' ($p.Rel + ' ' + $a)
+    } else {
+      Say 'PUBLISH' ($p.Rel + ' ' + $a + ' root=' + $Root)
+    }
+  }
+  if (-not $IsPrimary -and $same -gt 0) { Say 'OK' ('mirror_in_sync root=' + $Root + ' files=' + $same) }
+  # files that exist only in the installed skill (leftovers from a deleted tool file)
+  foreach ($rel in (Get-FileSet $Root)) {
+    if ($rel -eq 'MANIFEST.txt') { continue }
+    if ($script:toolRel -notcontains $rel) {
+      $msg = 'skill_only_file ' + $rel + ' (not in tool/; remove by hand)'
+      if (-not $IsPrimary) { $msg = $msg + ' root=' + $Root }
+      Say 'WARN' $msg
+      $script:warn++
     }
   }
 }
 
-# files that exist only in the skill (leftovers from a deleted tool file)
-$toolRel = @($pairs | ForEach-Object { $_.Rel })
-foreach ($rel in (Get-FileSet $resolvedRoot)) {
-  if ($rel -eq 'MANIFEST.txt') { continue }
-  if ($toolRel -notcontains $rel) { Say 'WARN' ('skill_only_file ' + $rel + ' (not in tool/; remove by hand)'); $warn++ }
+Say 'INFO' 'invariant=tool_vs_skill kind=hard'
+Invoke-SkillSync $resolvedRoot $true
+foreach ($mr in $mirrorRoots) {
+  Say 'INFO' ('invariant=tool_vs_mirror kind=hard root=' + $mr)
+  Invoke-SkillSync $mr $false
 }
 
 # --- soft: the examples snapshot is allowed to lag ------------------------------

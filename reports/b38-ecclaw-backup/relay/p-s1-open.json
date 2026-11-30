@@ -1,0 +1,12 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1: workbench tab drag-sort (phase148)",
+    "status": "in_progress",
+    "session_id": "c92b21f1-7436-4116-8c12-a0ce3a353324",
+    "artifact": "docs/relay/stage-1-tab-drag-sort.md",
+    "acceptance": "typecheck+build exit 0; pure-fn selftest PASS; phase95-e2e green; full L1 run182 diffed vs run181 3065/4/2"
+  },
+  "sessions_append": ["c92b21f1-7436-4116-8c12-a0ce3a353324"],
+  "notes_append": ["stage1 started 2026-11-27: phase148 workbench tab drag-sort; pure fns in src/lib/tab-groups.ts; main-process tabOrder authority + new IPC host:tabs-reorder"]
+}

@@ -45,11 +45,28 @@ mid-chain still writes blocked (protocol section 6).
 
 --- STEP 1: run the launcher (workspace check + concurrency gate + lock + prompt) ---
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File "{{REPO}}\docs\relay\start-relay.ps1" -Target "{{TARGET}}" -PlanDoc "{{PLAN_DOC}}" -MaxStages {{MAX_STAGES}}
+The chain has to stay in the project it was started from, so the launcher needs the
+workspace_dir of that project row, copied byte for byte, case included. The installer
+recorded it in docs\relay\host-project.txt when the kit was installed. Read that file
+and pass its content on:
+
+pwsh -NoProfile -ExecutionPolicy Bypass -File "{{REPO}}\docs\relay\start-relay.ps1" -Target "{{TARGET}}" -PlanDoc "{{PLAN_DOC}}" -MaxStages {{MAX_STAGES}} -ExpectedHostProject "<the contents of docs\relay\host-project.txt, copied verbatim>"
+
+If docs\relay\host-project.txt is missing, take the value from the project list of this
+client: find the row whose workspace_dir is this repository (or the project this session
+itself belongs to) and copy that string byte for byte. Never type the path from memory
+and never let it be normalised: the host keys project rows by the exact string, case
+included, and inserts a NEW row for a path it does not know.
+
+If the recorded host project is a PARENT directory of the repository root, add
+-AllowHostMismatch: that is parent hosting, the chain runs in the parent project
+directory and every path in the prompt is absolute. A host project that is neither the
+repository root nor one of its parents is refused by the launcher.
 
 Exit code reading:
   0 = the chain may start, continue with STEP 2
-  2 = invalid workspace, stop and report, DO NOT start a link
+  2 = invalid workspace, or the host project gate refused (mismatch, not an ancestor, a
+      near miss): stop and report, DO NOT start a link
   3 = a chain is already running / a stage is in_progress / the ledger is blocked or exhausted, stop and report, DO NOT start a link
   4 = the lock is held by another session, stop and report, DO NOT start a link
 

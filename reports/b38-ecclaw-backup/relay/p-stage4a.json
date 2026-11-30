@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "browser line candidate probe and implementation (vertical tab strip)",
+    "status": "in_progress",
+    "session_id": "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
+    "started_at": "2026-11-27T11:00:00+08:00",
+    "evidence": "docs/relay/stage-4-browser-line-probe.md"
+  }
+}

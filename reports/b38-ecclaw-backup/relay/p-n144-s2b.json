@@ -1,0 +1,16 @@
+{
+  "stage_done": 2,
+  "stage_fields": {
+    "artifact": "docs/relay/stage-2-group-persist.md",
+    "handoff": "handoff-ecclaw-phase144-final-2026-11-27.md",
+    "commits": "8f08238,3cc197d"
+  },
+  "bump_current_stage": true,
+  "sessions_append": [
+    "323aacd6-8b25-4a1e-86fc-ca078189156e"
+  ],
+  "notes_append": [
+    "stage2 (phase144) delivered 2026-11-27: tab groups persist across app restart (group defs + tab membership in settings browserTabGroups); gates typecheck0 build0 selftest26 phase95-e2e 350/0/1 affected 187/0/2; cross-restart verified gid stable, in-group restored, chip count=1; L1 not run (no IPC contract change), baseline run180 3002/4/3",
+    "stage2 closed 2026-11-27; chain advances to stage3 = L1 run181 + tab drag sort candidate"
+  ]
+}

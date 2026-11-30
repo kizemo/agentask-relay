@@ -1,0 +1,114 @@
+<<<PATCH:gate>>>
+start_anchor: # --- 1d. host project key (B23, hardened in B24)
+end_anchor: Say "OK host_project_value value=$hostProjectValue source=$hostProjectSource mode=$hostProjectMode"
+<<<NEW>>>
+# --- 1d. host project key (B23, hardened in B24, semantics fixed in B38) -------
+# Both session keyed hosts (mcode, claude-code) file a session under the project
+# whose workspace path is EXACTLY the directory the session runs in, and a
+# directory that is not a registered key is not refused: the host INSERTS a new
+# project row and files the session there. One row per repository, invisible until
+# somebody looks at the sidebar - that is how a relay chain ends up in a second,
+# near empty project while the human keeps watching the project they started from.
+#
+# The launcher cannot move a session into another project, but it owns the value
+# every link passes to session_create. B38 measured the two spellings on the MCode
+# host (2026-11-28, three live probes):
+#   project=<name or path>    the host lowercases the value, does not find the row
+#                             and INSERTS a new one: the chain lands in a second
+#                             project and the human is asked to confirm it
+#   workspace_dir=<verbatim>  the host files the session under the EXISTING row
+#                             (same project id, no new row, no confirmation)
+# So the value is workspace_dir=, taken from one row of the project list byte for
+# byte, and a key the launcher cannot vouch for is a hard stop instead of a warning:
+#   default         the repository root is the value
+#   parent hosting  -AllowHostMismatch plus a differing expectation: links run in
+#                   the parent project and every command carries an absolute path
+$hostProjectKey = $repoRoot
+Say "INFO host_project_key exact_workspace_dir=$hostProjectKey"
+$expectedHostProject = $ExpectedHostProject
+if ([string]::IsNullOrWhiteSpace($expectedHostProject)) {
+  $expectFile = Join-Path $PSScriptRoot 'host-project.txt'
+  if (Test-Path -LiteralPath $expectFile -PathType Leaf) {
+    try {
+      $expectedHostProject = [IO.File]::ReadAllText($expectFile).Trim()
+    } catch {
+      $expectedHostProject = ''
+    }
+  }
+}
+$hostProjectValue = $hostProjectKey
+$hostProjectSource = 'repo_root'
+$hostProjectMode = 'exact'
+if (-not [string]::IsNullOrWhiteSpace($expectedHostProject)) {
+  $expectedNorm = $expectedHostProject.TrimEnd('\', '/')
+  $actualNorm = $hostProjectKey.TrimEnd('\', '/')
+  if ($expectedNorm -ceq $actualNorm) {
+    Say "OK host_project_expected_matches expected=$expectedNorm"
+    $hostProjectValue = $expectedNorm
+    $hostProjectSource = 'expectation'
+  } elseif ($expectedNorm -ieq $actualNorm) {
+    # Case only. The host keys project rows by the exact string, so "f:\..." and
+    # "F:\..." are two different keys and the second one is a new row in the
+    # sidebar. The value the operator handed out is used verbatim (it may well be
+    # the registered key), but the near miss is reported so it cannot pass silently.
+    Say "WARN host_project_case_differs expected=$expectedNorm actual_key=$actualNorm reason=project_rows_are_keyed_by_the_exact_string_including_case rule=the_value_must_be_byte_for_byte_the_workspace_dir_of_the_project_list_row hint=re-read_project_list_and_copy_that_workspace_dir_verbatim"
+    $hostProjectValue = $expectedNorm
+    $hostProjectSource = 'expectation'
+  } else {
+    Say "WARN host_project_mismatch expected=$expectedNorm actual_key=$actualNorm reason=host_projects_are_keyed_by_exact_workspace_path hint=the_chain_runs_in_the_repository_root_and_cannot_be_filed_under_another_project; register_the_repository_root_as_a_project_or_re-run_with_-AllowHostMismatch_for_parent_hosting"
+    if ($AllowHostMismatch) {
+      # Parent hosting means the session directory is a parent directory of the
+      # repository root. Any other directory would file the chain under a project
+      # that has nothing to do with the repository.
+      $isAncestor = $actualNorm.StartsWith($expectedNorm + '\', [StringComparison]::OrdinalIgnoreCase) -or $actualNorm.StartsWith($expectedNorm + '/', [StringComparison]::OrdinalIgnoreCase)
+      if (-not $isAncestor) {
+        Say "FAIL reason=host_project_not_ancestor expected=$expectedNorm actual_key=$actualNorm rule=parent_hosting_means_the_session_directory_is_a_parent_directory_of_the_repository_root hint=use_the_project_row_of_the_repository_root_or_of_one_of_its_parents"
+        exit 2
+      }
+      $hostProjectValue = $expectedNorm
+      $hostProjectSource = 'expectation'
+      $hostProjectMode = 'parent'
+      Say "WARN host_project_parent_hosting project=$hostProjectValue reason=explicit_allow_host_mismatch rule=every_command_must_carry_an_absolute_path"
+    } elseif ($DryRun) {
+      Say 'DRYRUN skip=host_project_gate reason=a_dry_run_previews_the_mismatch_and_never_stops'
+    } else {
+      Say "FAIL reason=host_project_mismatch expected=$expectedNorm actual_key=$actualNorm rule=sessions_are_filed_under_the_exact_session_directory hint=a_link_started_from_here_would_create_a_new_project_row; register_the_repository_root_as_a_project_or_re-run-with_-AllowHostMismatch_and_absolute_paths"
+      exit 2
+    }
+  }
+}
+# The line below is the contract the prompt and the activation packet both quote:
+# the value a link passes as workspace_dir= must equal one workspace_dir in the
+# client project list VERBATIM. A near miss is not a fallback, it is a new project
+# row, and the project= spelling of the same thing is worse: the host lowercases
+# it, so the row it finds, or makes, is never the one the human started from.
+Say "OK host_project_value value=$hostProjectValue source=$hostProjectSource mode=$hostProjectMode"
+<<<END>>>
+<<<PATCH:ledger>>>
+start_anchor: host_project    = $hostProjectValue
+end_anchor: host_project_mode = $hostProjectMode
+<<<NEW>>>
+    host_project    = $hostProjectValue
+    host_workspace_dir = $hostProjectValue
+    host_project_field = 'workspace_dir'
+    host_project_mode = $hostProjectMode
+<<<END>>>
+<<<PATCH:nexthint>>>
+start_anchor: $nextHint = 'NEXT call session_create with agent_name=me
+end_anchor: $nextHint = 'NEXT call session_create with agent_name=me
+<<<NEW>>>
+$nextHint = 'NEXT call session_create with agent_name=me, title=' + $linkTag + '-<short stage name> ' + $chainSuffix + ', workspace_dir=' + $hostProjectValue + ', content=<contents of the prompt file>. Pass that path byte for byte, the way the project list spells it, and never pass project: the host lowercases the value of that argument and inserts a NEW project row, which is how the chain ends up in a second, nearly empty project and asks the human to confirm it.'
+<<<END>>>
+<<<PATCH:hostrule>>>
+start_anchor: $hostRule = '- Session project: call session_create with project=
+end_anchor: $hostRule = '- Session project: call session_create with project=
+<<<NEW>>>
+$hostRule = '- Session project: call session_create with workspace_dir=' + $hostProjectPrompt + ' (mode=' + $hostProjectMode + ') and NEVER with project. That value must equal one workspace_dir of the project_list tool output VERBATIM, byte for byte, case included. If nothing matches, do not start a session and do not fall back to project: commit status=blocked through the ledger gate with a note naming the value you tried. Rationale: the host files a session under the project keyed by the exact session directory and inserts a NEW project row when the key is unknown; the project= spelling is worse, because the host lowercases it before it looks the row up, so the chain lands in a second, nearly empty project and the human is asked to confirm it.'
+if ($cliRuntime) {
+  # A CLI runtime has no host project at all and no session_create tool: the spawn
+  # driver starts the next link in the repository root. The recorded host project
+  # stays in the ledger for the record, but a session_create recipe does not
+  # belong in this prompt.
+  $hostRule = '- Session project: this runtime has no host project concept and no session_create tool: the spawn driver starts the next link in the repository root. The recorded host project (' + $hostProjectPrompt + ', mode ' + $hostProjectMode + ') is kept in the ledger for the record.'
+}
+<<<END>>>

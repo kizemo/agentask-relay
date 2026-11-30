@@ -1,0 +1,116 @@
+{
+  "goal": "第一百四十三阶段起（拖拽入组已交付 → 分组跨重启持久化 → L1 对拍 → 收尾）",
+  "plan_doc": "docs\\plan-relay.md",
+  "stage_titles": "1. phase143 标签拖拽入组（已交付）;2. phase144 分组跨重启持久化;3. L1 对拍 run181 + 拖拽排序候选;4. 收尾交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "auto_relay": true,
+  "max_stages": 4,
+  "started_at": "2026-11-27T17:57:26.8287712+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "第一百四十三阶段起（拖拽入组已交付 → 分组跨重启持久化 → L1 对拍 → 收尾）",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "sessions": [
+    "f0ad6b56-59bf-49c9-a092-14e9b2320833",
+    "323aacd6-8b25-4a1e-86fc-ca078189156e",
+    "48536794-d96a-41f2-a800-36a133470a7f"
+  ],
+  "next_session_id": "48536794-d96a-41f2-a800-36a133470a7f",
+  "stages": [
+    {
+      "id": 1,
+      "title": "phase143 label drag into group (delivered)",
+      "session_id": "f0ad6b56-59bf-49c9-a092-14e9b2320833",
+      "artifact": "docs/relay/stage-1-tab-drag-group.md",
+      "handoff": "handoff-ecclaw-phase143-final-2026-11-27.md",
+      "commits": "31ddfac,5d6aac2",
+      "status": "done",
+      "finished_at": "2026-11-27T18:01:16.9380643+08:00"
+    },
+    {
+      "id": 2,
+      "title": "phase144 tab group persistence across restart (delivered)",
+      "session_id": "323aacd6-8b25-4a1e-86fc-ca078189156e",
+      "artifact": "docs/relay/stage-2-group-persist.md",
+      "handoff": "handoff-ecclaw-phase144-final-2026-11-27.md",
+      "commits": "8f08238,3cc197d",
+      "status": "done",
+      "finished_at": "2026-11-27T19:41:08.8005102+08:00"
+    },
+    {
+      "id": 3,
+      "title": "L1 run181 diff + dabi drag-sort candidate evaluation",
+      "session_id": "48536794-d96a-41f2-a800-36a133470a7f",
+      "artifact": "docs/relay/stage-3-l1-diff.md",
+      "handoff": "handoff-ecclaw-phase145-final-2026-11-27.md",
+      "commits": "8a51681",
+      "result": "L1 full diff run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites, vs baseline run180 = 3002/4/3 -> +63 PASS, zero new red, zero regression; the 4 red cases (phase89 19/1, phase3r 29/2, phase4s 37/1) are pre-existing long-term reds whose assertion text is byte-identical to the baseline (event counters drift with session length) -> not touched this round (assertion refresh belongs to a dedicated round). Dabi drag-sort candidate (gs / sT / Us semantics) probed with iron evidence and scoped, not coded: main-process tabOrder + host:tabs-reorder IPC + pure functions resolveOrderDrop / moveTabInOrder / moveGroupInOrder. Zero product code change (src / electron / tools untouched), IPC contract unchanged, typecheck 0, build 0.",
+      "status": "done",
+      "finished_at": "2026-11-27T20:58:53.5404509+08:00"
+    },
+    {
+      "id": 4,
+      "title": "closeout and hand-off (phase146)",
+      "session_id": "48536794-d96a-41f2-a800-36a133470a7f",
+      "artifact": "docs/relay/stage-4-closeout.md",
+      "handoff": "handoff-ecclaw-phase146-final-2026-11-27.md",
+      "result": "Chain closed: stage1 phase143 tab drag into group, stage2 phase144 tab group persistence across restart, stage3 phase145 L1 run181 diff + dabi drag-sort candidate, stage4 phase146 closeout and hand-off. Adopted L1 baseline = run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites (vs run180 3002/4/3, zero new red, zero regression). Stage 4 gates: typecheck 0, build 0 (re-run in the main checkout), zero suite runs, zero product code change, zero new dependencies. Deliverables: docs/relay/stage-4-closeout.md (four-stage evidence table + ledger closeout + next chain), handoff-ecclaw-phase146-final-2026-11-27.md (final hand-off), prompt-ecclaw-phase148-next.md (pointer under 30 lines), README 5.152, task.md status line + phase146 section, docs/plan-relay-next.md (next chain stage 1 = tab drag sort).",
+      "docs_backfill": "docs/relay/stage-4-closeout.md, handoff-ecclaw-phase146-final-2026-11-27.md, prompt-ecclaw-phase148-next.md, README 5.152, task.md, docs/plan-relay-next.md",
+      "status": "done",
+      "finished_at": "2026-11-27T20:59:19.8428247+08:00"
+    }
+  ],
+  "notes": [
+    "stage1 (phase143) delivered 2026-11-27 by session phase144: pointer drag drop on tab strip into group chip or member tab; drop on blank = leave group; evidence docs/relay/stage-1-tab-drag-group.md; gates typecheck0 build0 selftest16 phase95-e2e 334/0/1 affected 187/0; L1 not run (no IPC contract change), baseline run180 3002/4/3",
+    "stage1 closed 2026-11-27; chain advances to stage2 = phase144 group persistence across restart",
+    "stage2 (phase144) started 2026-11-27 by session 323aacd6-8b25-4a1e-86fc-ca078189156e: group state persisted to settings top-level key browserTabGroups; entry key = partition + NUL + url (tabId is renumbered on restart, so it cannot be the key); no IPC contract change",
+    "stage2 (phase144) delivered 2026-11-27: tab groups persist across app restart (group defs + tab membership in settings browserTabGroups); gates typecheck0 build0 selftest26 phase95-e2e 350/0/1 affected 187/0/2; cross-restart verified gid stable, in-group restored, chip count=1; L1 not run (no IPC contract change), baseline run180 3002/4/3",
+    "stage2 closed 2026-11-27; chain advances to stage3 = L1 run181 + tab drag sort candidate",
+    "stage3 session launched 2026-11-27: session 48536794-d96a-41f2-a800-36a133470a7f (title=phase146, workdir F:\\soft\\00selfmade\\ecclaw, worktree .claude\\worktrees\\desktop-main-48536794, model MiniMax-M3.1-Flash); relay lock adopted to that session id",
+    "stage3 scope = L1 full run181 vs baseline 3002 PASS / 4 FAIL / 3 SKIP + tab drag sort candidate; next_session_id recorded so the stage3 link can self-identify",
+    "stage3 (phase145) delivered 2026-11-27 by session phase146 (48536794, died on 429 before ledger writeback; absorbed by phase144): L1 run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites vs run180 3002/4/3 -> +63 PASS, zero new red (phase89 19/1, phase3r 29/2, phase4s 37/1 unchanged, assertion-text identical); drag-sort candidate probed and scoped for next chain (main-process tabOrder + host:tabs-reorder IPC + pure functions resolveOrderDrop / moveTabInOrder / moveGroupInOrder), NOT coded this round; commit 8a51681",
+    "stage3 closed 2026-11-27; chain advances to stage4 = closeout and hand-off (phase146). Adopted L1 baseline for the rest of this chain = run181 = 3065 PASS / 4 FAIL / 2 SKIP.",
+    "stage4 (phase146) started 2026-11-27 inside session 48536794: the dedicated phase147 session could not be created because the desktop CreateSession only produces a pending model-allocation card (state=review, requiresReview=true) in this unattended chain, and the protocol forbids inventing a session id -> the closeout ring is absorbed by the stage-3 session, same precedent as stage 6 of the previous chain (docs/relay/stage-6-closeout.md section 2). Cost is contained: stage 4 touches docs and the ledger only, no product code, no concurrent write set, no L1 risk.",
+    "2026-11-27 chain closed with status=done, current_stage=5, max_stages=4, stages 1-4 all done. Stage 4 changed no product code, added no dependency and ran no suite; the adopted L1 baseline stays run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites (run180 = 3002/4/3, zero new red, zero regression).",
+    "2026-11-27 next round = a NEW chain, not stage 5 of this one: docs/plan-relay-next.md defines it (stage 1 = workbench tab drag sort: main-process tabOrder + host:tabs-reorder IPC + pure functions resolveOrderDrop / moveTabInOrder / moveGroupInOrder; beforeId is after-anchor semantics). Because status=running is human-only, the next chain is started by a human: archive docs/relay.json to docs/relay/ledger-archive-2026-11-27-phase145chain.json, then run docs/relay/start-relay.ps1 with -PlanDoc docs/plan-relay-next.md. No next session was created from this ring on purpose: a session started against a closed ledger would abort on the status check and could write status=blocked over the finished ledger.",
+    "2026-11-27 next chain stage 1 changes the IPC contract, so it MUST run a full L1 (run182) and compare it against run181 = 3065 PASS / 4 FAIL / 2 SKIP."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs/relay/stage-1-tab-drag-group.md",
+    "docs/relay/stage-2-group-persist.md",
+    "docs/relay/stage-3-l1-diff.md",
+    "docs/relay/stage-4-closeout.md",
+    "docs/plan-relay-next.md"
+  ],
+  "status": "done",
+  "current_stage": 5,
+  "updated_at": "2026-11-27T20:59:19.8694145+08:00"
+}

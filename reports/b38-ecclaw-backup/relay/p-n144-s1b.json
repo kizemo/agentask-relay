@@ -1,0 +1,6 @@
+{
+  "stage_done": 1,
+  "stage_fields": { "artifact": "docs/relay/stage-1-tab-drag-group.md", "handoff": "handoff-ecclaw-phase143-final-2026-11-27.md", "commits": "31ddfac,5d6aac2" },
+  "bump_current_stage": true,
+  "notes_append": [ "stage1 closed 2026-11-27; chain advances to stage2 = phase144 group persistence across restart" ]
+}

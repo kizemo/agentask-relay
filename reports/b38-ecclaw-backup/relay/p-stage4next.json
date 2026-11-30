@@ -1,0 +1,8 @@
+{
+  "next_session_id": "f69c0d69-e1ba-4ff9-b67f-32ee8b127750",
+  "notes_append": [
+    "2026-11-27 stage 4 link started by the controller session 9a405849 (not by stage 3): stage 3 finished its ledger two-phase commit (current_stage 3->4, commits cd6a674 stage-3 doc + crosscheck + README + task.md, and b34b241 stage-4 brief + patch files) but its own CreateSession for relay-04of06 silently timed out and left NO session behind, so the chain was stalled with the lock still on the finished stage-3 session 7d20641c.",
+    "2026-11-27 controller dispatched exactly ONE relay-04of06 session (f69c0d69-e1ba-4ff9-b67f-32ee8b127750, title relay-04of06-browser-line-probe). It also reported the enqueue timeout on the first message, and was woken with SendSessionMessage (same workaround as stage 3). Lock adopted: LOCK_ADOPTED holder=f69c0d69 prev_holder=7d20641c.",
+    "2026-11-27 lesson: a link's final CreateSession can fail silently at the moment the link session terminates - the chain controller MUST verify the next session actually exists (ListSessions) after the link reports completion, and create it itself if not. Do not let the chain sit on current_stage=N with no live session."
+  ]
+}

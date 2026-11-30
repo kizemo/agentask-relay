@@ -1,0 +1,18 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "result": "verdict NOT-立项 for both PSD and video export. ecclaw node types are only text/image/group (electron/shared/types.ts:786); dabi PSD requires a distinct layered-image node + ag-psd ^31.0.2 + an independent export job system; dabi video is a media kind requiring ffmpeg (external binary, not bundled). Product code unchanged, zero new dependencies, no suites run.",
+    "docs_backfill": "README 5.144, task.md phase140 section, docs/relay/stage-3-psd-video-probe.md, docs/relay/crosscheck-stage3-psd-video-c811803d.md, commit cd6a674"
+  },
+  "bump_current_stage": true,
+  "sessions_append": ["7d20641c-3298-49ce-83eb-86437e6d0c48"],
+  "notes_append": [
+    "stage3 done 2026-11-27: PSD/video export立项 probe verdict = 不立项 (both). ecclaw node types = text/image/group only; dabi PSD = layered-image node + ag-psd dep + independent export job system; dabi video = media kind + external ffmpeg. Product code zero change, zero new deps, no suite run. docs/relay/stage-3-psd-video-probe.md (commit cd6a674).",
+    "2026-11-27 stage 3 had a DUPLICATE dispatch (owner 7d20641c / copy c811803d, identical briefs and write set). Lock first-come-first-served: owner = 7d20641c (the copy handed the lock back and stopped). Copy left only read-only material at docs/relay/crosscheck-stage3-psd-video-c811803d.md, committed alongside stage 3; every claim re-verified independently by the owner (only discrepancy: writePsdUint count is 4, not 3).",
+    "byte-vs-char pitfall for dabi chunk: CanvasPanel-BUNuSzgr.js is 763788 bytes on disk but 758673 JS chars (multibyte CJK). stage-2 doc recorded the char count as bytes. Always cite original snippets, never bare offsets."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-3-psd-video-probe.md",
+    "docs/relay/crosscheck-stage3-psd-video-c811803d.md"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "notes_append": [
+    "stage1 c3 dispatch deviation: CreateSession for relay-02of04-c3-implementation returned state=review requiresReview=true with only a draft row id (no real session id), i.e. the desktop model-allocation card is awaiting human approval. Per relay brief B2 no session id was fabricated: next_session_id stays null and the lock was adopted by this session (e1f4c7ca-0d43-41a2-a32f-699e52be71d4) instead of being transferred.",
+    "stage1 c3 recovery path for the controller: the full stage-2 brief is already on disk at F:\\soft\\00selfmade\\ecclaw\\docs\\relay\\next-relay-prompt.txt (workDir F:\\soft\\00selfmade\\ecclaw, runtime providerId d62a63c5-a54e-4815-8b09-19d3fb71a3d9 / modelId MiniMax-M3.1-Flash, never pass effortLevel). If the card is approved the session starts on its own; otherwise the controller dispatches relay-02of04-c3-implementation with that prompt file and then runs relay-lock.ps1 -Action adopt -SessionId <new id>.",
+    "stage1 c3 gate evidence: pnpm typecheck rc=0 and pnpm build rc=0 in the main repo (logs C:/Temp/ecclaw-verify/stage1-c3-typecheck.log and stage1-c3-build.log); product code unchanged so L1 not run (baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP / 107 suites)."
+  ]
+}

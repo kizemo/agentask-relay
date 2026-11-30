@@ -1,0 +1,8 @@
+===== filemanager : F:\soft\00selfmade\filemanager\sigma-file-manager
+LOCK_STATE state=LIVE holder=mvs_4dd83acbc5a54e59b8a97cee7aa7ea2c prev_holder=mvs_19a9e066288540b2adf8549fdab879cb stage=1 age_s=648 ttl_s=1800 path=F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\.relay.lock
+LEDGER status=running current_stage=5 max_stages=9 chain_id= host_project= host_workspace_dir=
+sessions=:, :, :, :
+===== ecclaw : F:\soft\00selfmade\ecclaw
+LOCK_STATE state=STALE holder=start-relay:141196 prev_holder= stage=1 age_s=33205 ttl_s=1800 path=F:\soft\00selfmade\ecclaw\docs\relay\.relay.lock
+LEDGER status=running current_stage=2 max_stages=4 chain_id= host_project= host_workspace_dir=
+sessions=:

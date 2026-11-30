@@ -78,14 +78,17 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill目录>\scripts\install-rel
 - 完整分析与各家踩坑见 `references\runtime-portability-2026-11-25.md`；
   逐家部署步骤见 `references\deployment-claude-code.md` / `deployment-codex.md` / `deployment-openclaw.md`。
 
-## 链条的项目归属（B24：只传 project，错配硬停）
+## 链条的项目归属（B38：只传 workspace_dir，错配硬停）
 
-**宿主按「会话的工作目录」分项目：一个目录一个项目，没有包含关系。** 探针实测：`session_create` 同时给 `project` 和 `workspace_dir` 会被直接拒绝（只能填一个）；只给 `workspace_dir` 时，宿主按该目录**精确匹配**项目，匹配不到就**自动插一行新项目**。
+**宿主按「会话的工作目录」分项目：一个目录一个项目，没有包含关系。** 2026-11-28 三次实测（MCode 宿主）：
+`session_create(project=<名字或路径>)` → 宿主把值**小写化**后去查项目行，查不到就**新插一行**，会话落进第二个、几乎空的项目，而且**要人确认**才起会话；
+`session_create(workspace_dir=<注册行原文>)` → 宿主命中**既有那一行**（同一个 project_id），不新建，实测无审批等待。
 
-- **这就是「relay 的会话在侧栏里凭空多出一个项目」的唯一成因**：旧版装置一直教下一环传 `workspace_dir=<仓库根>`，于是每次起链都在重复「插入新项目行」这个动作。
-- **B24 硬规则：起环只传 `project=<host_project 精确键>`，禁传 `workspace_dir`。** 键来源 `-ExpectedHostProject` > `docs\relay\host-project.txt` > 缺省仓库根；启动器恒打 `OK host_project_key exact_workspace_dir=` 与 `OK host_project_value value=... source=... mode=...`。
-- **错配默认硬停**：键 ≠ 仓库根 ⇒ `FAIL reason=host_project_mismatch` + `exit 2`（`-DryRun` 只 WARN，便于预览）。要让链跑在已注册的父项目目录下，必须显式 `-AllowHostMismatch`（`mode=parent`，prompt 把全部路径改绝对、git 改 `git -C <repo>`）。
-- **prompt 内置自检**：新建会话前必须先在 `project_list` 里逐字找到该键；找不到 ⇒ 写 `blocked`，**绝不回退传 `workspace_dir`**（回退就等于给这个仓库新建一个项目）。
+- **这就是「relay 的会话在侧栏里凭空多出一个项目」的唯一成因**：宿主按目录精确匹配项目行，值对不上就插新行。
+- **B38 硬规则：起环只传 `workspace_dir=<project_list 某一行的 workspace_dir 原文>`，禁传 `project`。** 值来源 `-ExpectedHostProject` > `docs\relay\host-project.txt` > 缺省仓库根；启动器恒打 `INFO host_project_key exact_workspace_dir=` 与 `OK host_project_value value=... source=... mode=...`。
+- **大小写逐字相等才算命中**：期望值与仓库根仅大小写不同 ⇒ `WARN host_project_case_differs`（值仍按原文用），因为项目行就是按含大小写的原字符串做键，`f:\...` 与 `F:\...` 是两个键。
+- **错配默认硬停**：键 ≠ 仓库根 ⇒ `FAIL reason=host_project_mismatch` + `exit 2`（`-DryRun` 只 WARN，便于预览）。要让链跑在已注册的父项目目录下必须显式 `-AllowHostMismatch`，且**该目录必须是仓库根的祖先**，否则 `FAIL reason=host_project_not_ancestor` + `exit 2`（`mode=parent` 时 prompt 把全部路径改绝对、git 改 `git -C <repo>`）。
+- **prompt 内置自检**：新建会话前必须先在 `project_list` 里逐字找到该 `workspace_dir`；找不到 ⇒ 写 `blocked`，**绝不回退传 `project`**（回退会被小写化，等于给这个仓库新建一个项目）。
 - **链的身份可见**：传 `-InitiatorSession <sid>`；台账 seed 记 `host_project` / `host_project_mode` / `chain_id` / `chain_tag` / `initiator_session`；每条会话标题末尾追加 `[<chain_tag>]`（如 `relay-02of06-批次73 [1127-1432]`），侧栏即可区分两条链并认出最新一环；prompt 首行是 `CHAIN <chain_id> | link <linkTag> | started ... | initiator ... | host project ... (...)`。
 - 机制、探针与现场数据见 `references\mcode-project-registry.md`。
 
@@ -160,8 +163,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1
 零命中 `FAIL reason=plan_doc_missing` + `exit 2`，提示补 `-PlanDoc` / 台账 `plan_doc` / 新增 `docs\plan-<批次>.md` 三条出路。
 解析出的相对路径会写进台账 `plan_doc`，之后每一环读的是同一个文件；**启动器绝不创建计划文档**（那是安装器的职责）。
 
-起环参数（`session_create`）：只传 `agent_name` / `title` / `project=<relay.json.host_project 精确键>` / `model` / `content`。
-**禁止**传 `workspace_dir`（与 `project` 互斥，且会按目录新建项目行）/ `effort` / `defer_first_turn` / `parent_session_id`（schema 无此字段）。
+起环参数（`session_create`）：只传 `agent_name` / `title` / `workspace_dir=<relay.json.host_workspace_dir 原文>` / `model` / `content`。
+**禁止**传 `project`（宿主先把值小写化再查项目行 ⇒ 必然新插一行项目行 ⇒ 另起项目 + 要人确认）/ `effort` / `defer_first_turn` / `parent_session_id`（schema 无此字段）。
 建环后立刻 `session get` 回读 `project_id` / `workspace_dir` / `effective_model` / `status`：`project_id` 必须等于期望项目，`workspace_dir` 不许落进 `...sessions\<sid>\workspace`。
 
 ## 四道并发闸门
@@ -203,6 +206,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\publish-relay.ps1 -Directi
 `tool\references\*.md|txt` 扁平到全局 `references\`；仓库 `scripts\` / `examples\` / `protocol\` 与根 `MANIFEST.txt` 不参与发布。
 它会拒绝空源与缺装置件，并把 `device\` ↔ `tool\templates\` 逐字一致当作**发布前置条件**（不合格先 `Copy-Item tool\templates\<f> device\<f> -Force`）。
 顺序固定：`selftest.ps1` → `publish-relay.ps1 -Direction publish` → `refresh-manifest.ps1`（清单必须最后，它包含自己）。
+
+发布目标不止一个：除探测到的桌面全局 skill 根外，还会解析**第二个客户端**的 skill 根
+（`$env:CLAUDE_CONFIG_DIR\skills\agentask-relay`，以及 `$HOME` / `%USERPROFILE%` 下的 `.claude\skills\agentask-relay`），
+并用同一套逐件 sha16 规则比对——`verify` 有漂移即 exit 2 并打印 `mirror=` 与 `root=`，`publish` 逐件拷回并回读校验。
+显式 `-MirrorRoot <绝对路径>`（可多个）优先于 `$env:RELAY_PORT_MIRROR_ROOTS`（分号分隔）优先于探测；`-NoMirror` 完全跳过。
+主根被 `-SkillRoot` 或环境变量钉住时**不探测** mirror（`mirror_probe_skipped reason=primary_pinned`），
+以免隔离自测误写真实客户端目录；确实要同步就显式给 `-MirrorRoot`。`pull` 是救援方向，只认单一来源，不碰 mirror。
 
 ## 台账写闸门 `relay-ledger.ps1`
 

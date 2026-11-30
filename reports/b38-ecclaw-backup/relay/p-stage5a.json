@@ -1,0 +1,16 @@
+{
+  "append_stage": {
+    "id": 5,
+    "title": "full L1 regression diff (run180)",
+    "session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
+    "status": "in_progress",
+    "started_at": "2026-11-27T15:45:00+08:00",
+    "evidence": "docs/relay/stage-5-l1-diff.md"
+  },
+  "sessions_append": [
+    "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc"
+  ],
+  "notes_append": [
+    "2026-11-27 relay-05of06-l1-regression = session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc started stage 5 (full L1 run180 diff against stage 1 baseline run179 = 2976 PASS / 4 FAIL / 3 SKIP). Lock adopted from f69c0d69. Pre-flight done: fixture-writer.cjs started on 8897 and fixture-server.cjs started on 8898 (both probed alive), no duplicate runner (gui-runner.lock absent)."
+  ]
+}

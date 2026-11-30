@@ -1,0 +1,16 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "evidence": "docs/relay/stage-3-l1-diff.md",
+    "contract": "unchanged",
+    "gates": "contract=PASS|typecheck=0|build=0|selftest=15/0|phase95=370/0/1|phase96=59/0/2|phase97=33/0|phase98=25/0|phase81=28/0",
+    "full_l1": "not_run",
+    "no_l1_reason": "IPC contract unchanged (no tracked edits under electron/); baseline run183 3076/0/3 retained",
+    "next_candidates": "C1 passwords=security-red-line-drop|C2 displacement-preview=candidate|C3 single-member-group-drag=candidate|C4-C7 aligned|C8-C9 needs evidence"
+  },
+  "notes_append": [
+    "stage3 verification: contract unchanged confirmed by independent git scan; typecheck/build/selftest re-run green; affected family phase95/96/97/98/81 all green; full L1 not required, run183 3076/0/3 baseline retained",
+    "stage3 candidate re-eval: passwords chunk reveals plaintext via window.__passwords (do not adopt); next candidates C3 then C2; C8/C9 need evidence"
+  ],
+  "bump_current_stage": true
+}

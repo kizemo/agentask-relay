@@ -1,0 +1,20 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "result": "vertical tab strip implemented (aligning with dabi browserTabPosition). Three flat top-level settings keys: browserTabPosition (horizontal default | vertical), browserVerticalTabsCollapsed, browserVerticalTabsWidth (160-400, default 220, dirty values clamped). Vertical state: tab strip absolutely positioned as a full-height left column, collapse/expand button (aria-expanded, label switches), width resizer (role=separator, aria-valuemin 160 / aria-valuemax 400 / aria-valuenow, pointer drag 160-400, persisted on pointerup); browser menu item wb-menu-tab-position; tab context menu item wb-tab-ctx-tab-position present in BOTH branches; 'close tabs to the right' text switches to 'close tabs below' in vertical state. Candidate pool: 5 falsified (dabi 'other' root context menu / clear-data 'saved passwords' item / browser-passwords-*.js password page / browser-downloads-*.js already done in phase122 / browser-history-*.js already done in phase121); tab grouping deferred to a later stage. Gates: pnpm typecheck 0 errors, pnpm build exit 0, tools/suites/phase95-e2e.cjs 288 PASS / 0 FAIL / 1 SKIP (17 new assertions merged into the existing suite 12 section, no new suite file).",
+    "docs_backfill": "README 5.145, task.md phase141 section, docs/relay/stage-4-browser-line-probe.md, commit 4d38e0a"
+  },
+  "bump_current_stage": true,
+  "sessions_append": [
+    "f69c0d69-e1ba-4ff9-b67f-32ee8b127750"
+  ],
+  "notes_append": [
+    "stage4 done 2026-11-27: vertical tab strip implemented (aligning with dabi browserTabPosition). 3 flat top-level settings keys browserTabPosition / browserVerticalTabsCollapsed / browserVerticalTabsWidth (160-400, default 220). Vertical state: tab strip absolutely positioned as a full-height left column + collapse/expand button + width resizer (role=separator, aria 160/400/now); browser menu item wb-menu-tab-position; tab ctx menu item wb-tab-ctx-tab-position in both branches; 'close tabs to the right' becomes 'close tabs below'. 5 candidates falsified (dabi other root ctx / saved-passwords item / browser-passwords-* / browser-downloads-* phase122 / browser-history-* phase121); tab grouping deferred. typecheck 0, build ok, phase95-e2e 288/0/1. docs/relay/stage-4-browser-line-probe.md, commit 4d38e0a.",
+    "2026-11-27 stage 4 assertion pitfalls: (a) .shell.wb-mode grid is 48px 0 1fr so the workbench left edge sits at viewport x=48 - position assertions must be measured RELATIVE to the .wb container, a viewport 'left === 0' assertion is a guaranteed false red; (b) adding a tab context menu action grew the menu from 7 to 8 items and the strip blank-area menu from 2 to 3 - the stale literal assertions were updated, the product code was NOT rolled back; (c) an earlier case in the same suite had consumed every real tab, so the tab context menu never opened - ensure at least one tab before any right-click assertion.",
+    "2026-11-27 dabi renderer-chunk locations for the vertical tab strip: browser-ctx-menu-CJWIQ-ow.js (action id 'toggle-tab-position', text switches on tabPosition; the 'close-right' text switches too), browser-popover-De8vLMx_.js (action 'set-tab-position'), mermaid-GHXKKRXX-BVo0TXde.js (predicate t?.browserTabPosition === 'vertical'; three preferences.set calls browserTabPosition / browserVerticalTabsCollapsed / browserVerticalTabsWidth; classes vertical-tabs / vertical-collapse / vertical-tabs-resizer with aria-valuemin 160 and aria-valuemax 400). dabi's separate pinned segment vertical-pinned-viewport was deliberately NOT implemented in ecclaw (single ordered tabs array).",
+    "2026-11-27 chain ops: the relay-04of06 session f69c0d69-e1ba-4ff9-b67f-32ee8b127750 was dispatched by the controller session because stage 3's own CreateSession had silently timed out; the controller verified existence via ListSessions and woke the session with SendSessionMessage (do not retry CreateSession after that timeout - it double-dispatches). The next link writes next_session_id in its own separate patch (p-stage5next.json)."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-4-browser-line-probe.md"
+  ]
+}

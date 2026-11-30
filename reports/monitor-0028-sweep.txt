@@ -1,0 +1,101 @@
+NOW=2026-11-30 00:29:22
+STATUS=running CURRENT=9 NEXT=[mvs_ac271bcb3a1f49c39316356936101f23] UPDATED=11/29/2026 22:15:50 NOTES=54 STAGES=9
+STAGE id=1 status=done finished_at=11/29/2026 00:10:11
+STAGE id=2 status=done finished_at=11/29/2026 00:46:15
+STAGE id=3 status=done finished_at=11/29/2026 01:02:09
+STAGE id=4 status=done finished_at=11/29/2026 08:54:20
+STAGE id=5 status=done finished_at=11/29/2026 10:07:52
+STAGE id=6 status=done finished_at=11/29/2026 11:14:42
+STAGE id=7 status=done finished_at=11/29/2026 12:26:14
+STAGE id=8 status=done finished_at=11/29/2026 21:37:03
+STAGE id=9 status=pending 
+LOCK MTIME=00:27:02 BYTES=394
+LOCK_CONTENT={
+  "holder": "mvs_ac271bcb3a1f49c39316356936101f23",
+  "prev_holder": "mvs_7ba372deed584b26b368d0318314bc0a",
+  "stage": 8,
+  "title": "relay-08of09-batch91-upstream-579-650-653",
+  "acquired_at": "2026-11-29T13:30:31.3227202+08:00",
+  "heartbeat_at": "2026-11-30T00:27:02.8272572+08:00",
+  "ttl_seconds": 1800,
+  "repo_root": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager"
+}
+NEW_B92=31
+23:57:09         596  ctrl\ctrl-env-recheck.cmd
+23:57:42       10680  ctrl\env-recheck-run4stale.log
+00:03:03       14970  ctrl\mutate.cjs
+00:04:09        9788  ctrl\env-recheck.log
+00:04:55       13093  ctrl\vcvars-env.txt
+00:05:26      169374  ctrl\cargo-baseline.log
+00:06:27       10500  ctrl\cargo-M1.log
+00:07:18       10309  ctrl\cargo-M2.log
+00:08:21       10374  ctrl\cargo-M3.log
+00:09:40       10719  ctrl\cargo-M4.log
+00:09:48       10245  ctrl\cargo-M4-retry.log
+00:09:58        1595  accept\fixture-gen.cjs
+00:10:11        8430  accept\fix-system.json
+00:10:11        8435  accept\fix-detected.json
+00:10:11        8450  accept\fix-custom-valid.json
+00:10:11        8458  accept\fix-custom-missing.json
+00:10:11        8446  accept\fix-custom-badargs.json
+00:11:13       10783  ctrl\cargo-M5.log
+00:11:32        7492  ctrl\vitest-M6.json
+00:11:32         114  ctrl\vitest-M6.log
+00:11:42        7521  ctrl\vitest-M7.json
+00:11:42         114  ctrl\vitest-M7.log
+00:11:53        8700  ctrl\vitest-M8.json
+00:11:53         114  ctrl\vitest-M8.log
+00:12:06        9053  ctrl\vitest-M9.json
+00:12:06         297  ctrl\vitest-M9.log
+00:12:06        1901  ctrl\mutate-verdict.txt
+00:12:06        1922  ctrl\mutate.log
+00:27:03       11232  porcelain-FIN.txt
+00:27:03        1468  ctrl\ctrl-writeset-audit.json
+00:27:31          92  tauri-build.log
+NEW_DOCSRELAY=1
+00:27:02         394  .relay.lock
+INV9 MTIME=23:33:28 BYTES=25255
+VERDICT=ABSENT
+ACCEPT 21:51:23      8319  user-settings.backup.json
+ACCEPT 23:24:23      3613  b92-accept-data.cjs
+ACCEPT 00:09:58      1595  fixture-gen.cjs
+ACCEPT 00:10:11      8430  fix-system.json
+ACCEPT 00:10:11      8435  fix-detected.json
+ACCEPT 00:10:11      8450  fix-custom-valid.json
+ACCEPT 00:10:11      8458  fix-custom-missing.json
+ACCEPT 00:10:11      8446  fix-custom-badargs.json
+LB_TOP 11-28 12:18:04      46167998  Alpha File Manager_3.24.2_x64-setup.build-20261128-b76.exe
+LB_TOP 11-29 09:01:14      46176174  Alpha File Manager_3.24.2_x64-setup.build-20261129-b87.exe
+LB_TOP 11-29 21:01:56      46310759  Alpha File Manager_3.24.2_x64-setup.exe
+PORCELAIN=227
+HEAD=d788adf5
+CPU_LOAD=71
+SRC 00:12:06     22271  src-tauri\src\terminal\custom.rs
+SRC 00:12:06      8205  src\utils\default-terminal.ts
+SRC 00:12:06     33605  src\stores\storage\user-settings.ts
+PROC name=clash-verge.exe pid=62584 ppid=2288 orphan=False
+PROC name=Claude Code Haha.exe pid=641788 ppid=12240 orphan=False
+PROC name=Claude Code Haha.exe pid=643288 ppid=641788 orphan=False
+PROC name=Claude Code Haha.exe pid=643404 ppid=641788 orphan=False
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=640056 ppid=641788 orphan=False
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=633880 ppid=641788 orphan=False
+PROC name=Claude Code Haha.exe pid=619936 ppid=641788 orphan=False
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=776312 ppid=640056 orphan=False
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=558144 ppid=640056 orphan=False
+PROC name=cargo.exe pid=580096 ppid=557924 orphan=False
+PROC name=rustc.exe pid=890160 ppid=580096 orphan=False
+== CONCLUSION (00:32:30 appended, direct-read evidence; round verdict=CHAIN_ALIVE_PROGRESSING) ==
+MUTATE_VERDICT=OVERALL=MUTATIONS_OK (ctrl\mutate-verdict.txt 1901B @00:12:06 full direct read)
+  CARGO_BASELINE=PASS passed=1850 failed=0 ignored=5 envRedflag=false (matches inventory L160 expectPassed=1850; ENV green after run4 linker fix, no tolerated red needed)
+  M1..M9=PASS all nine (M4_ENV_FLAKE_RETRY one retry then green; M6/M7/M8 red sets include known collateral assertions per controller ruling; M9 vitest total=20)
+  RESTORE_OK x3 sha256 identical to inventory L160 pristine (custom.rs 22271B / default-terminal.ts 8205B / user-settings.ts 33605B) => 00:12:06 SRC mtime refresh = mutation RESTORE, not new implementation edits
+  HEAD=d788adf5eab306fa9deae2438b50e249450bd985 unchanged
+WRITESET_AUDIT=AUDIT_OK (ctrl\ctrl-writeset-audit.json 1468B @00:27:03; BASE_N=213 FIN_N=227; unexpectedNew/unexpectedMod/unexpectedUntracked/missingNew/missingMod all empty; GONE=[]; hashReport ok x3)
+BUILD=IN_PROGRESS tauri-build.log 253632B @00:29:25 (started 00:27:31 at 92B; tail = Rust dead_code warnings => compile warning phase); release\local-builds no new package (latest still b91 46310759B @11-29 21:01:56)
+SESSION_ALIVE last3 ts=1795969873698/1795969918604/1795969930361 (~00:31:14/00:31:59/00:32:10; last only ~20s before NOW) turn_task_delivery_a42dcfc4
+  ring using build wait window to prepare real-machine probes A1-A12: ch.json strings read (A4=未找到此命令。 A5=参数中有未闭合的引号。 A9=按住 Shift 以管理员身份打开 A10=已改为打开系统默认终端。); settings opens as tab via openSettingsTab + palette action sigma.app.openSettings; plans SendInput keyboard-driven palette (already proven to reach WebView2)
+AFM_PID416312_DISAPPEARED=consistent with packaging protocol (inventory L159: kill target/release residual instances before build); ring itself reconfirmed 无应用进程 during build; monitor records only, no intervention
+LOCK=LIVE heartbeat 00:27:02 ttl1800 => expires ~00:57:02; LEDGER STATUS=running CURRENT=9 NOTES=54 UPDATED=22:15:50 (commit only at close-out, normal)
+ACCEPT_VERDICT=ABSENT (real-machine acceptance not started; post-build step)
+NEXT_MILESTONES=build finish -> new package in release\local-builds -> real-machine acceptance A1-A12 (backup already on disk @21:51:23) -> accept\verdict.txt -> ledger stage9 done + NOTES=55 + STATUS=done + lock release; no stage10
+TEMPLATE_SAVED=reports\monitor-sweep-template.ps1 (pure ASCII LF; next round edit $cut/$dst two lines only)

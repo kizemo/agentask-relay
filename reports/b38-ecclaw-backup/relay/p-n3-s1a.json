@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1 C3 evidence re-check and scope ruling (zero product-code change)",
+    "status": "in_progress",
+    "deliverable": "docs\\relay\\stage-1-c3-inventory.md",
+    "acceptance": "dabi member-entry source re-probed with fresh offsets; T and member-count semantics ruled; ecclaw status re-verified; three-channel semantics table written; stage 2 scope and pure-function naming fixed; product code untouched; pnpm typecheck/build exit 0; L1 not run (baseline run183 reused)",
+    "session_id": "e1f4c7ca-0d43-41a2-a32f-699e52be71d4"
+  }
+}

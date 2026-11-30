@@ -55,6 +55,10 @@ param(
   # absent too, the launcher falls back to mcode, which is exactly what this
   # script did before the runtime adaptation layer existed.
   [string]$Runtime = '',
+  # Diagnostic switch (B37): pretend that the host process carries this name, so
+  # the host gate can be proven by the selftest on a machine without the cc-haha
+  # desktop client. It changes the host identification and nothing else.
+  [string]$SimulateHostProcess = '',
   [switch]$DryRun,
   # Opt-in managed close (B19). When the chain sits at its stage cap and every
   # declared stage already reads done, the cap gate may flip the terminal status
@@ -68,14 +72,23 @@ param(
   # and then the spawn command in the prompt carries the flag.
   [switch]$EphemeralWorkspace,
 
-  # Host project (B23, promoted to a knob in B24). The project key every link
-  # must pass as session_create project=, i.e. one workspace_dir of the client
-  # project list, verbatim. Empty means "the repository root is the key". When a
-  # value is recorded and it differs from the repository root, the launcher stops
-  # before taking the lock: the chain would otherwise be filed under a project row
-  # that the host creates on the fly, one per repository, which is exactly how a
-  # second sidebar project appears. -AllowHostMismatch is the only way through,
-  # and it declares parent hosting (the session directory is the parent project).
+  # Host project (B23, knob in B24, semantics fixed in B38). The value every link
+  # passes as session_create workspace_dir=, i.e. one workspace_dir of the client
+  # project list, VERBATIM (byte for byte, case included). Empty means "the
+  # repository root is the value". When a value is recorded and it differs from the
+  # repository root, the launcher stops before taking the lock: the chain would
+  # otherwise be filed under a project row that the host creates on the fly, one
+  # per repository, which is exactly how a second sidebar project appears.
+  # -AllowHostMismatch is the only way through, and it declares parent hosting
+  # (the session directory is the parent project).
+  #
+  # B38 measured the two spellings on the MCode host (2026-11-28, three live
+  # probes): the project= argument is lowercased by the host before it looks the
+  # project row up and then INSERTS a new row, so the chain lands in a second
+  # project and the human is asked to confirm it; workspace_dir= with the
+  # verbatim string of a registered row lands in that EXISTING row, no new row
+  # and no confirmation. So the value is workspace_dir=, never project=, and it
+  # has to be copied from the project list character for character.
   [string]$ExpectedHostProject = '',
 
   # Initiator session (B24). No environment variable carries the id of the
@@ -172,7 +185,7 @@ if (Test-Path -LiteralPath $descriptorPath -PathType Leaf) {
     $descriptor = $null
   }
 }
-$knownRuntimes = @('mcode', 'claude-code', 'codex', 'openclaw')
+$knownRuntimes = @('mcode', 'claude-code', 'codex', 'openclaw', 'cc-haha')
 $runtimeSource = 'default'
 if ([string]::IsNullOrWhiteSpace($Runtime)) {
   if ($null -ne $descriptor -and -not [string]::IsNullOrWhiteSpace([string]$descriptor.runtime)) {
@@ -217,7 +230,7 @@ Say "TLAUNCH ttl_s=$ttlEffective ttl_source=$ttlSource"
 # and into the prompt: the link needs it to renew and to release the lock, and
 # the driver of the next link reads it from the ledger.
 $linkMode = 'session_tool'
-if ($Runtime -eq 'claude-code' -or $Runtime -eq 'codex') {
+if ($Runtime -eq 'claude-code' -or $Runtime -eq 'codex' -or $Runtime -eq 'cc-haha') {
   $linkMode = 'cli_driver'
 } elseif ($Runtime -eq 'openclaw') {
   $linkMode = 'sessions_spawn_tool'
@@ -244,7 +257,55 @@ if ($chainSessionId -eq '') {
   Say "OK link_mode=$linkMode chain_session_id=$chainSessionId"
 }
 
-# --- 1d. host project key (B23, hardened in B24) -------------------------------
+# --- 1c2. host detection (B37) -------------------------------------------------
+# The Claude Code Haha desktop client can only be driven headlessly, through its
+# own CLI. Its CreateSession tool lives in the main session only, it always
+# answers with state "review" and it waits for a human to confirm every new
+# session: a chain that is started with the mcode contract inside cc-haha never
+# advances on its own. The agent calls the wrong tool, the main session has to
+# confirm, and the chain turns into a hub with a human in the middle. The host
+# is read from the process tree, and a contract that cannot work on that host is
+# refused with the remedy, instead of writing a prompt that is guaranteed to
+# stall on the first hand-over.
+function Get-RelayHostRuntime([string]$Simulate) {
+$names = New-Object System.Collections.Generic.List[string]
+if (-not [string]::IsNullOrWhiteSpace($Simulate)) {
+    $names.Add([string]$Simulate)
+} else {
+    try {
+      $pidCur = $PID
+      for ($up = 0; $up -lt 8 -and $pidCur -gt 0; $up++) {
+        $proc = Get-CimInstance -ClassName Win32_Process -Filter ("ProcessId=" + $pidCur) -ErrorAction SilentlyContinue
+        if ($null -eq $proc) { break }
+        $names.Add([string]$proc.Name)
+        $parentId = 0
+        [void][int]::TryParse([string]$proc.ParentProcessId, [ref]$parentId)
+        if ($parentId -le 0) { break }
+        $pidCur = $parentId
+      }
+    } catch {
+      # A host that cannot be read is not a host that is refused: the gate below
+      # only fires on a positive identification.
+    }
+}
+foreach ($n in $names) {
+    if ($n -match '(?i)^claude-sidecar|^claude-haha|^Claude Code Haha') { return 'cc-haha' }
+}
+return 'none'
+}
+$hostRuntime = 'none'
+if ($env:RELAY_SKIP_HOST_GATE -eq '1') {
+Say 'OK host_runtime=skipped reason=RELAY_SKIP_HOST_GATE'
+} else {
+$hostRuntime = Get-RelayHostRuntime $SimulateHostProcess
+Say "OK host_runtime=$hostRuntime"
+}
+if ($hostRuntime -eq 'cc-haha' -and -not $cliRuntime) {
+Say ("FAIL reason=host_runtime_mismatch host=cc-haha runtime=" + $Runtime + " link_mode=" + $linkMode + " hint=reinstall_the_kit_with_-Runtime_cc-haha_the_desktop_client_has_no_automatically_approved_session_tool")
+exit 2
+}
+
+# --- 1d. host project key (B23, hardened in B24, semantics fixed in B38) -------
 # Both session keyed hosts (mcode, claude-code) file a session under the project
 # whose workspace path is EXACTLY the directory the session runs in, and a
 # directory that is not a registered key is not refused: the host INSERTS a new
@@ -253,10 +314,16 @@ if ($chainSessionId -eq '') {
 # near empty project while the human keeps watching the project they started from.
 #
 # The launcher cannot move a session into another project, but it owns the value
-# every link passes to session_create. From B24 on that value is the project key
-# itself (project=..., never workspace_dir=...), and a key the launcher cannot
-# vouch for is a hard stop instead of a warning:
-#   default         the repository root is the project key
+# every link passes to session_create. B38 measured the two spellings on the MCode
+# host (2026-11-28, three live probes):
+#   project=<name or path>    the host lowercases the value, does not find the row
+#                             and INSERTS a new one: the chain lands in a second
+#                             project and the human is asked to confirm it
+#   workspace_dir=<verbatim>  the host files the session under the EXISTING row
+#                             (same project id, no new row, no confirmation)
+# So the value is workspace_dir=, taken from one row of the project list byte for
+# byte, and a key the launcher cannot vouch for is a hard stop instead of a warning:
+#   default         the repository root is the value
 #   parent hosting  -AllowHostMismatch plus a differing expectation: links run in
 #                   the parent project and every command carries an absolute path
 $hostProjectKey = $repoRoot
@@ -278,12 +345,29 @@ $hostProjectMode = 'exact'
 if (-not [string]::IsNullOrWhiteSpace($expectedHostProject)) {
   $expectedNorm = $expectedHostProject.TrimEnd('\', '/')
   $actualNorm = $hostProjectKey.TrimEnd('\', '/')
-  if ($expectedNorm -ieq $actualNorm) {
+  if ($expectedNorm -ceq $actualNorm) {
     Say "OK host_project_expected_matches expected=$expectedNorm"
+    $hostProjectValue = $expectedNorm
+    $hostProjectSource = 'expectation'
+  } elseif ($expectedNorm -ieq $actualNorm) {
+    # Case only. The host keys project rows by the exact string, so "f:\..." and
+    # "F:\..." are two different keys and the second one is a new row in the
+    # sidebar. The value the operator handed out is used verbatim (it may well be
+    # the registered key), but the near miss is reported so it cannot pass silently.
+    Say "WARN host_project_case_differs expected=$expectedNorm actual_key=$actualNorm reason=project_rows_are_keyed_by_the_exact_string_including_case rule=the_value_must_be_byte_for_byte_the_workspace_dir_of_the_project_list_row hint=re-read_project_list_and_copy_that_workspace_dir_verbatim"
+    $hostProjectValue = $expectedNorm
     $hostProjectSource = 'expectation'
   } else {
     Say "WARN host_project_mismatch expected=$expectedNorm actual_key=$actualNorm reason=host_projects_are_keyed_by_exact_workspace_path hint=the_chain_runs_in_the_repository_root_and_cannot_be_filed_under_another_project; register_the_repository_root_as_a_project_or_re-run_with_-AllowHostMismatch_for_parent_hosting"
     if ($AllowHostMismatch) {
+      # Parent hosting means the session directory is a parent directory of the
+      # repository root. Any other directory would file the chain under a project
+      # that has nothing to do with the repository.
+      $isAncestor = $actualNorm.StartsWith($expectedNorm + '\', [StringComparison]::OrdinalIgnoreCase) -or $actualNorm.StartsWith($expectedNorm + '/', [StringComparison]::OrdinalIgnoreCase)
+      if (-not $isAncestor) {
+        Say "FAIL reason=host_project_not_ancestor expected=$expectedNorm actual_key=$actualNorm rule=parent_hosting_means_the_session_directory_is_a_parent_directory_of_the_repository_root hint=use_the_project_row_of_the_repository_root_or_of_one_of_its_parents"
+        exit 2
+      }
       $hostProjectValue = $expectedNorm
       $hostProjectSource = 'expectation'
       $hostProjectMode = 'parent'
@@ -291,14 +375,16 @@ if (-not [string]::IsNullOrWhiteSpace($expectedHostProject)) {
     } elseif ($DryRun) {
       Say 'DRYRUN skip=host_project_gate reason=a_dry_run_previews_the_mismatch_and_never_stops'
     } else {
-      Say "FAIL reason=host_project_mismatch expected=$expectedNorm actual_key=$actualNorm rule=sessions_are_filed_under_the_exact_session_directory hint=a_link_started_from_here_would_create_a_new_project_row; register_the_repository_root_as_a_project_or_re-run_with_-AllowHostMismatch_and_absolute_paths"
+      Say "FAIL reason=host_project_mismatch expected=$expectedNorm actual_key=$actualNorm rule=sessions_are_filed_under_the_exact_session_directory hint=a_link_started_from_here_would_create_a_new_project_row; register_the_repository_root_as_a_project_or_re-run-with_-AllowHostMismatch_and_absolute_paths"
       exit 2
     }
   }
 }
 # The line below is the contract the prompt and the activation packet both quote:
-# the value a link passes as project= must equal one workspace_dir in the client
-# project list VERBATIM. A near miss is not a fallback, it is a new project row.
+# the value a link passes as workspace_dir= must equal one workspace_dir in the
+# client project list VERBATIM. A near miss is not a fallback, it is a new project
+# row, and the project= spelling of the same thing is worse: the host lowercases
+# it, so the row it finds, or makes, is never the one the human started from.
 Say "OK host_project_value value=$hostProjectValue source=$hostProjectSource mode=$hostProjectMode"
 
 # --- 1e. chain identity (B24) --------------------------------------------------
@@ -625,7 +711,9 @@ if (-not $DryRun -and -not (Test-Path -LiteralPath $ledgerPath)) {
     stage_titles    = $(if ($stageTitlesText -ne '') { $stageTitlesText } else { $null })
     ledger_docs     = @('docs\relay\stage-1-inventory.md')
     workspace_dir   = $repoRoot
-    host_project    = $hostProjectValue
+        host_project    = $hostProjectValue
+    host_workspace_dir = $hostProjectValue
+    host_project_field = 'workspace_dir'
     host_project_mode = $hostProjectMode
     chain_id        = $chainId
     chain_tag       = $chainTag
@@ -770,7 +858,7 @@ $readItem8 = ''
 $stageSentence = "You are relay stage $stageNo of an unattended relay chain in this repository."
 $sessionRule = 'Never pass an effort field to session_create (the schema has no such field).'
 $completionRule = 'On completion: write docs\relay\stage-' + $stageNo + '-inventory.md, then commit that hand-off through the ledger gate (recipe above; it re-reads what it wrote and refuses to rewrite entries you did not create), then run relay-lock.ps1 -Action prespawn -Stage ' + $stageNo + ' and refuse to spawn unless it prints SPAWN_PERMIT, then start the next stage with session_create using the same recipe, then hand the lock over with relay-lock.ps1 -Action verify -SessionId <new session id> -Nonce <the nonce from SPAWN_PERMIT>. Never adopt the lock without a permit.'
-$nextHint = 'NEXT call session_create with agent_name=me, title=' + $linkTag + '-<short stage name> ' + $chainSuffix + ', project=' + $hostProjectValue + ', content=<contents of the prompt file>. Never pass workspace_dir: it is mutually exclusive with project, and a directory that is not an exact project key makes the host insert a NEW project row.'
+$nextHint = 'NEXT call session_create with agent_name=me, title=' + $linkTag + '-<short stage name> ' + $chainSuffix + ', workspace_dir=' + $hostProjectValue + ', content=<contents of the prompt file>. Pass that path byte for byte, the way the project list spells it, and never pass project: the host lowercases the value of that argument and inserts a NEW project row, which is how the chain ends up in a second, nearly empty project and asks the human to confirm it.'
 $nextHint2 = 'NEXT then hand the lock over: relay-lock.ps1 -Action verify -SessionId <new session id> -Nonce <nonce from SPAWN_PERMIT>'
 # The stop rule is the same sentence in every runtime, except that a CLI link
 # knows its own session id and must name it when it releases the lock.
@@ -787,6 +875,12 @@ if ($cliRuntime) {
   $stopRule = 'If the chain must stop: commit status=blocked with what is missing through the ledger gate (blocked_on_append plus set_status=blocked and an empty next_session_id), release the lock with relay-lock.ps1 -Action release -SessionId <the RELAY_SESSION_ID value above>, and explain in the final reply. Never start a next session in that case.'
   $nextHint = 'NEXT run this command to start the first link: ' + $spawnCommand
   $nextHint2 = 'NEXT the driver hands the lock over to the new link before it starts'
+  # B37: cc-haha has a session tool, and it is the wrong one. It exists only in
+  # the main session, it always answers with state "review" and it waits for a
+  # human to confirm there: an unattended chain must never depend on it.
+  if ($Runtime -eq 'cc-haha') {
+    $sessionRule = $sessionRule + ' This runtime also has a CreateSession tool: never call it. It exists only in the main session, it always answers with state "review", and it waits for a human to confirm in that main session. A chain that needs a human in the middle is not unattended: the next link is started by the spawn driver above, and by nothing else.'
+  }
 } elseif ($toolRuntime) {
   $promptHeader = "RELAY_STAGE=$stageNo`nRELAY_LINK=$linkTag`nRELAY_ARTIFACT=$artifactRel`n`n"
   $readItem8 = "`n8. $promptRepoRoot$pathSep$runtimeDescPrompt (runtime contract: how the next link is started)"
@@ -811,7 +905,14 @@ if (-not $cliRuntime) {
   $spawnGateRule = '- Hand-over gate (mechanical, not advisory): before you open the next writer you MUST run relay-lock.ps1 -Action prespawn -Stage <your stage number>. It refuses with exit 3 or 5 when the chain is stopped (stop sentinel present), when the chain lock is held by another link, when background jobs you registered are still alive, or when an unconsumed permit is younger than its TTL. A refusal means: do not spawn, commit status=blocked through the ledger gate, and report. Only the SPAWN_PERMIT line authorises a spawn. After the spawn returns the new session id, run relay-lock.ps1 -Action verify -SessionId <new session id> -Nonce <the nonce from SPAWN_PERMIT>: it consumes the permit exactly once and moves the lock to the new link. If verify refuses, do not spawn again; report instead. If you start background work that outlives your turn, register it with relay-lock.ps1 -Action job-register -ProcId <pid> so that no later link can spawn on top of it. Rationale: a front end that already displays this session as stopped must not be able to open a second writer while background work is still running.'
 }
 
-$hostRule = '- Session project: call session_create with project=' + $hostProjectPrompt + ' (mode=' + $hostProjectMode + ') and NEVER with workspace_dir. That value must match a workspace_dir or a name in the project_list tool output VERBATIM. If nothing matches, do not start a session and do not fall back to workspace_dir: commit status=blocked through the ledger gate with a note naming the value you tried. Rationale: the host files a session under the project keyed by the exact session directory and inserts a NEW project row when the key is unknown, so a near miss detaches the chain from its project and litters the sidebar.'
+$hostRule = '- Session project: call session_create with workspace_dir=' + $hostProjectPrompt + ' (mode=' + $hostProjectMode + ') and NEVER with project. That value must equal one workspace_dir of the project_list tool output VERBATIM, byte for byte, case included. If nothing matches, do not start a session and do not fall back to project: commit status=blocked through the ledger gate with a note naming the value you tried. Rationale: the host files a session under the project keyed by the exact session directory and inserts a NEW project row when the key is unknown; the project= spelling is worse, because the host lowercases it before it looks the row up, so the chain lands in a second, nearly empty project and the human is asked to confirm it.'
+if ($cliRuntime) {
+  # A CLI runtime has no host project at all and no session_create tool: the spawn
+  # driver starts the next link in the repository root. The recorded host project
+  # stays in the ledger for the record, but a session_create recipe does not
+  # belong in this prompt.
+  $hostRule = '- Session project: this runtime has no host project concept and no session_create tool: the spawn driver starts the next link in the repository root. The recorded host project (' + $hostProjectPrompt + ', mode ' + $hostProjectMode + ') is kept in the ledger for the record.'
+}
 if ($hostProjectMode -eq 'parent') {
   # Parent hosting: the session directory is the parent project, so any relative
   # docs\relay\... path in a recipe resolves under the wrong directory.

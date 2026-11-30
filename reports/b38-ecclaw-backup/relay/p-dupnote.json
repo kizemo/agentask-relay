@@ -1,0 +1,6 @@
+{
+  "notes_append": [
+    "2026-11-27 stage3 duplicate dispatch: TWO stage-3 links were dispatched (7d20641c = copy A, c811803d = copy B) with the same write set. Lock first-come-first-served resolved it: copy A adopted docs\\relay\\.relay.lock first (prev_holder=9a405849), copy B handed the lock back (LOCK_ADOPTED holder=7d20641c prev_holder=c811803d) and STOPPED - no stage-3 doc, no ledger writes, no relay-04, no git writes. Copy B left read-only cross-check evidence untracked in the main repo: docs\\relay\\crosscheck-stage3-psd-video-c811803d.md (9127 bytes); copy A must re-probe every claim before using it and commit that file.",
+    "2026-11-27 chain rule reinforced: never dispatch two links for the same stage (stage 1 and stage 3 both hit it). Before starting relay-0Nof06 confirm relay-lock.ps1 -Action status holder is the current stage's session id."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "set_status": "blocked",
+  "blocked_on_append": [
+    "stage 2 dispatch blocked 2026-11-27T22:37+08:00: desktop CreateSession denied by subagent-guard (token quota gate); chain paused at current_stage=2, stage 1 complete"
+  ],
+  "notes_append": [
+    "stage2 session not created: CreateSession rejected by subagent-guard; resume by launching relay-02of04 from docs/relay/next-relay-prompt.txt after quota resets"
+  ]
+}

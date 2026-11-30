@@ -124,7 +124,7 @@
 > 本节只适用于 **MCode** 运行时（内置 `session_create` 工具）。Claude Code / Codex CLI / OpenClaw
 > 没有这个工具，它们的起环方式见 §10；家规块 §A.5 会按安装时的 `-Runtime` 注入对应起环规则。
 
-调用形状（MCode 桌面端 / 本机运行时实测）：
+调用形状（MCode 桌面端 / 本机运行时实测，2026-11-28 三次真跑）：
 
 ```text
 mcp_invoke(
@@ -132,20 +132,21 @@ mcp_invoke(
   arguments = {
     "agent_name": "me",
     "title": "relay-<NN>of<MM>-<阶段短名> [<relay.json.chain_tag>]",
-    "project": "<relay.json.host_project，必须与 project_list 的某一项逐字相等>",
+    "workspace_dir": "<relay.json.host_workspace_dir，必须与 project_list 某一项的 workspace_dir 逐字相等；老台账没有这个字段时取 relay.json.host_project，同值>",
     "content": "<§4 的接力 prompt 正文，把 <N> 换成 <N+1>>"
   }
 )
 ```
 
 - 返回 `ok:true` 且 `turn.mode:"activated"` ⇒ 新会话**已自动开跑**，不需要人在场点发送。
-- **只传 `project`，禁传 `workspace_dir`**：两者互斥，同时传会被 `SESSION_CREATE_INVALID_ARGUMENT` 拒绝；
-  而 `workspace_dir` 会让宿主按该目录**精确匹配**项目，匹配不到就**自动插一行新项目**——这就是侧栏里
-  「凭空多出一个项目」的唯一成因。
-- `project` 的值**必须先在 `project_list` 里逐字找到**（等于某个项目的 `workspace_dir`）。找不到 ⇒
-  **写 `blocked`，绝不回退传 `workspace_dir`**：回退等于给这个仓库新建一个项目行。
+- **只传 `workspace_dir`，禁传 `project`**（2026-11-28 实测）：`project` 的值会被宿主**小写化**后再去查项目行，
+  查不到就**新插一行**——链于是落进侧栏里另一个（几乎是空的）项目，还多一次要人确认的建项目。
+  `workspace_dir` 传注册行原文时，宿主直接命中**既有那一行**（同一个 project_id），不新建、免确认。
+- `workspace_dir` 的值**必须先在 `project_list` 里逐字找到**（等于某个项目的 `workspace_dir`，大小写逐字相同）。
+  找不到 ⇒ **写 `blocked`，绝不回退传 `project`**：回退等于给这个仓库新建一个项目行。
+- `workspace_dir` 必须是**反斜杠绝对路径**（正斜杠会被静默丢弃）。
 - 若新会话的 `location.workspace_dir` 落到了 `...sessions\<sid>\workspace` 之类的私有临时目录，
-  说明 `project` 没被解析到 ⇒ 这一环等于没接上，写 `blocked` 重投，**不要补传 `workspace_dir`**。
+  说明 `workspace_dir` 没被解析到 ⇒ 这一环等于没接上，写 `blocked` 重投，**不要补传 `project`**。
 - 注意 `mavis` 的 `session create` 子命令不存在（报 `SESSION_CREATE_MOVED`），必须走 tool_search + mcp_invoke。
 
 ---
@@ -168,10 +169,11 @@ mcp_invoke(
        3.3a 跑 `pwsh -NoProfile -File docs\relay\relay-lock.ps1 -Action prespawn -Stage <N>`，
              只认它打印的 `SPAWN_PERMIT ok nonce=<16 位>`；被拒（exit 3/5/6）就**不起环**，
              走第 4 步写 blocked 并汇报。
-       3.3b 调 session_create 开下一环：project 沿用 relay.json.host_project（先在 project_list 里逐字确认），
-             **禁传 workspace_dir**；title="relay-<NN>of<MM>-<阶段短名> [<chain_tag>]"，content 用本段正文、
+       3.3b 调 session_create 开下一环：workspace_dir 沿用 relay.json.host_workspace_dir（老台账没有这个字段时取
+             relay.json.host_project，两者同值；先在 project_list 里逐字确认，大小写逐字相等），**禁传 project**；
+             title="relay-<NN>of<MM>-<阶段短名> [<chain_tag>]"，content 用本段正文、
              <N> 换成 <N+1>，并要求下一环完成后把 relay.json 的 sessions[] 追加其自身会话 ID。
-             匹配不到 project ⇒ 写 blocked，不得回退传 workspace_dir。
+             匹配不到 workspace_dir ⇒ 写 blocked，不得回退传 project。
        3.3c 把 nonce 写进下一环 prompt 的第一句，并要求下一环**第一件事**就是
              `pwsh -NoProfile -File docs\relay\relay-lock.ps1 -Action verify -SessionId <它自己的会话 id> -Nonce <nonce>`。
 4. 命中停链条件（提交/发布/删数据/付费/不可逆、缺权限、无进展）：
@@ -216,7 +218,7 @@ mcp_invoke(
 
 - 本项目遵循 `docs/agent-relay.md`。任何会话开始工作前，先看 `docs/relay.json`。
 - 若 `docs/relay.json` 存在且 `status == "running"`：本轮必须按 `docs/agent-relay.md` §2 推进
-  `current_stage`，并在收尾时按 §3 自行 `session_create` 接力下一环（**必须显式传 project=<relay.json.host_project>，禁传 workspace_dir**）。
+  `current_stage`，并在收尾时按 §3 自行 `session_create` 接力下一环（**必须显式传 workspace_dir=<relay.json.host_workspace_dir>，禁传 project**）。
 - 若不存在或 `status != "running"`：正常干活，不要擅自起链。
 - 起链只能由人的明确指令触发（如「按 docs/plan-xxx.md 起接力链」），不得自我起链。
 ```
@@ -370,6 +372,7 @@ mcp_invoke(
 | `claude-code` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime claude-code -Execute -AdoptLock`（无头 `claude -p` 子进程） | 输出里的 `"session_id"`，或预置的 `--session-id` |
 | `codex` | `AGENTS.md` | `docs\relay\relay-spawn.ps1 -Runtime codex -Execute -AdoptLock`（无头 `codex exec` 子进程） | 输出里的 `"thread_id"` |
 | `openclaw` | `AGENTS.md` | 运行时自带的 `sessions_spawn` 工具 | 工具返回值 |
+| `cc-haha` | `AGENTS.md` **+** `CLAUDE.md` | `docs\relay\relay-spawn.ps1 -Runtime cc-haha -Execute -AdoptLock`（无头 `claude -p` 子进程，经 cc-haha CLI 启动） | 输出里的 `"session_id"`，或预置的 `--session-id` |
 
 ### 10.2 为什么 Claude Code 要写两个文件
 
@@ -406,6 +409,22 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
 与家规块里还写着旧运行时，两边会各说各话。`install-relay.ps1` 遇到不认识的 `-Runtime`
 会响亮失败（`reason=runtime_unsupported`，退出码 2），不静默退回默认运行时。
 ---
+
+### 10.8 Claude Code Haha（cc-haha）的硬约束
+
+**cc-haha（Claude Code Haha 桌面端）不是 Claude Code 的同义词，它是另一个宿主。**
+
+- cc-haha 的主会话里有一个 `CreateSession` 工具，但它**只在主会话里有**，子会话里根本没有；
+- 它每次返回的 `state` 恒为 `"review"`，也就是**每一次开新会话都要人在主会话里点确认**；
+- 因此「在主会话里不断开子会话」不是链式推进，而是**以主会话为圆心的人工星形拓扑**，
+  一断链就停在人的手指上。
+
+所以 cc-haha 上的链**只能走无头 CLI 驱动**（`relay-spawn.ps1 -Runtime cc-haha`），
+并且规则里必须写死「**绝不调用 `CreateSession`**」。
+
+启动器会从进程树认出宿主：宿主是 cc-haha 而运行时契约是 `mcode`（或 `openclaw`）时，
+启动器**拒绝起链**并给出补救命令（`reason=host_runtime_mismatch`），
+因为那条契约在 cc-haha 上**必然**在第一次交接时卡住。
 
 ## 11. 交接闸门：prespawn → 起下一环 → verify -Nonce
 

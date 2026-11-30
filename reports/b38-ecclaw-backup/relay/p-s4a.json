@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "closeout and hand-off (phase146)",
+    "session_id": "48536794-d96a-41f2-a800-36a133470a7f"
+  },
+  "notes_append": [
+    "stage4 (phase146) started 2026-11-27 inside session 48536794: the dedicated phase147 session could not be created because the desktop CreateSession only produces a pending model-allocation card (state=review, requiresReview=true) in this unattended chain, and the protocol forbids inventing a session id -> the closeout ring is absorbed by the stage-3 session, same precedent as stage 6 of the previous chain (docs/relay/stage-6-closeout.md section 2). Cost is contained: stage 4 touches docs and the ledger only, no product code, no concurrent write set, no L1 risk."
+  ]
+}

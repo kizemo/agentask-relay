@@ -1,0 +1,143 @@
+NOW=2026-11-29 23:57:01
+STATUS=running CURRENT=9 NEXT=[mvs_ac271bcb3a1f49c39316356936101f23] UPDATED=11/29/2026 22:15:50 NOTES=54 STAGES=9
+STAGE id=1 status=done finished_at=11/29/2026 00:10:11
+STAGE id=2 status=done finished_at=11/29/2026 00:46:15
+STAGE id=3 status=done finished_at=11/29/2026 01:02:09
+STAGE id=4 status=done finished_at=11/29/2026 08:54:20
+STAGE id=5 status=done finished_at=11/29/2026 10:07:52
+STAGE id=6 status=done finished_at=11/29/2026 11:14:42
+STAGE id=7 status=done finished_at=11/29/2026 12:26:14
+STAGE id=8 status=done finished_at=11/29/2026 21:37:03
+STAGE id=9 status=pending 
+LOCK MTIME=23:56:39 BYTES=394
+LOCK_CONTENT={
+  "holder": "mvs_ac271bcb3a1f49c39316356936101f23",
+  "prev_holder": "mvs_7ba372deed584b26b368d0318314bc0a",
+  "stage": 8,
+  "title": "relay-08of09-batch91-upstream-579-650-653",
+  "acquired_at": "2026-11-29T13:30:31.3227202+08:00",
+  "heartbeat_at": "2026-11-29T23:56:39.5310514+08:00",
+  "ttl_seconds": 1800,
+  "repo_root": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager"
+}
+NEW_B92=43
+23:00:14          19  ctrl\i18n-check.log
+23:00:15          48  ctrl\i18n-missing.log
+23:00:15        2044  ctrl\i18n-drift.log
+23:00:46        2937  ctrl\verify-drift-keys.cjs
+23:00:56          71  ctrl\drift-keys-verdict.log
+23:03:21         207  ctrl\run-check.ps1
+23:08:33       18252  ctrl\npm-check.log
+23:14:40         229  ctrl\run-mutate.ps1
+23:14:53         798  ctrl\mutate-run1.log
+23:14:53         790  ctrl\mutate-verdict-run1.txt
+23:19:09         247  ctrl\ctrl-vcvars-dump.cmd
+23:23:53         942  ctrl\mutate-verdict-run2.txt
+23:23:53         952  ctrl\mutate-run2.log
+23:24:23        3613  accept\b92-accept-data.cjs
+23:28:33       11459  worker\porcelain-pre.txt
+23:28:59        2911  worker\insert-acl.cjs
+23:29:10         419  worker\acl-fix-cargo.cmd
+23:29:21       11459  worker\porcelain-post.txt
+23:30:15      169995  worker\acl-fix-cargo.log
+23:30:38        6370  ctrl\ctrl-audit.cjs
+23:30:47         425  worker\acl-fix-cargo-retry.cmd
+23:31:18      169374  worker\acl-fix-cargo-retry.log
+23:31:30        4153  worker\acl-fix-report.md
+23:33:56      169374  ctrl\cargo-baseline-run3.log
+23:34:36       27224  ctrl\cargo-M1-run3-linkfail.log
+23:34:36        1019  ctrl\mutate-verdict-run3.txt
+23:34:36        1030  ctrl\mutate-run3.log
+23:37:38       13999  ctrl\mutate.cjs
+23:40:48       13093  ctrl\vcvars-env.txt
+23:48:25      188100  ctrl\cargo-baseline.log
+23:49:05       10500  ctrl\cargo-M1.log
+23:49:57       10309  ctrl\cargo-M2.log
+23:50:34       10374  ctrl\cargo-M3.log
+23:51:14       10348  ctrl\cargo-M4.log
+23:51:58       10783  ctrl\cargo-M5.log
+23:52:11        7491  ctrl\vitest-M6.json
+23:52:11         114  ctrl\vitest-M6.log
+23:52:18        7521  ctrl\vitest-M7.json
+23:52:18         114  ctrl\vitest-M7.log
+23:52:24        8699  ctrl\vitest-M8.json
+23:52:24         114  ctrl\vitest-M8.log
+23:52:24        1964  ctrl\mutate.log
+23:52:24        1945  ctrl\mutate-verdict.txt
+NEW_DOCSRELAY=2
+23:33:28       25255  stage-9-inventory.md
+23:56:39         394  .relay.lock
+INV9 MTIME=23:33:28 BYTES=25255
+VERDICT=ABSENT
+ACCEPT 23:24:23      3613  b92-accept-data.cjs
+PORCELAIN=227
+HEAD=d788adf5
+CPU_LOAD=42
+PROC name=clash-verge.exe pid=62584 ppid=2288 orphan=False cmd="D:\Program Files\Clash Verge\clash-verge.exe" /min
+PROC name=Claude Code Haha.exe pid=641788 ppid=12240 orphan=False cmd="D:\Program Files\Claude Code Haha\Claude Code Haha.exe" 
+PROC name=Claude Code Haha.exe pid=643288 ppid=641788 orphan=False cmd="D:\Program Files\Claude Code Haha\Claude Code Haha.exe" --type=gpu-process --user-data-dir="C:\Users\Duanyi\AppData\Roaming\claude-code-desktop" --gpu-preferences=SAAAAAAAAADgAAAEAAAAAAAAAAAAAGAAAQAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --field-trial-handle=2476,i,14026274848855763964,10391037566172764451,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=2500,i,12587248822798017732,110828785243099491,4 --trace-process-track-uuid=3190708988185955192 --mojo-platform-channel-handle=2496 /prefetch:2
+PROC name=Claude Code Haha.exe pid=643404 ppid=641788 orphan=False cmd="D:\Program Files\Claude Code Haha\Claude Code Haha.exe" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=zh-CN --service-sandbox-type=none --user-data-dir="C:\Users\Duanyi\AppData\Roaming\claude-code-desktop" --field-trial-handle=2476,i,14026274848855763964,10391037566172764451,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=2500,i,12587248822798017732,110828785243099491,4 --trace-process-track-uuid=3190708989122997041 --mojo-platform-channel-handle=2680 /prefetch:11
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=640056 ppid=641788 orphan=False cmd="D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe" server --app-root "D:\Program Files\Claude Code Haha\resources\app.asar" --host 0.0.0.0 --port 62926
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=633880 ppid=641788 orphan=False cmd="D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe" adapters --app-root "D:\Program Files\Claude Code Haha\resources\app.asar" --feishu
+PROC name=Claude Code Haha.exe pid=619936 ppid=641788 orphan=False cmd="D:\Program Files\Claude Code Haha\Claude Code Haha.exe" --type=renderer --user-data-dir="C:\Users\Duanyi\AppData\Roaming\claude-code-desktop" --app-user-model-id=com.claude-code-haha.desktop --app-path="D:\Program Files\Claude Code Haha\resources\app.asar" --enable-sandbox --video-capture-use-gpu-memory-buffer --lang=zh-CN --device-scale-factor=1.75 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=4 --time-ticks-at-unix-epoch=-1795910986171317 --launch-time-ticks=13712358531 --field-trial-handle=2476,i,14026274848855763964,10391037566172764451,262144 --enable-features=PdfUseShowSaveFilePicker --disable-features=DropInputEventsWhilePaintHolding,LocalNetworkAccessChecks,NetworkServiceSandbox,ScreenAIOCREnabled,SpareRendererForSitePerProcess,TraceSiteInstanceGetProcessCreation --variations-seed-version --pseudonymization-salt-handle=2500,i,12587248822798017732,110828785243099491,4 --trace-process-track-uuid=3190708990060038890 --mojo-platform-channel-handle=4672 /prefetch:1
+PROC name=node.exe pid=888160 ppid=887600 orphan=False cmd="C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\\node.exe"  "C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node_modules\npm\bin\npx-cli.js" --yes "--package=@capcut/jianying-mcp@0.8.87" "--registry=https://registry.npmjs.org/" jianying-mcp
+PROC name=node.exe pid=888452 ppid=883272 orphan=False cmd="node"   "C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\.cache\node\npm-cache\_npx\446c24e4c2f35baa\node_modules\.bin\\..\@capcut\jianying-mcp\bin\jianying-mcp.cjs" 
+PROC name=node.exe pid=887816 ppid=888452 orphan=False cmd=C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node.exe C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\.cache\node\npm-cache\_npx\446c24e4c2f35baa\node_modules\@capcut\jianying-mcp\runtime\server.mjs --standalone
+PROC name=node.exe pid=887248 ppid=875564 orphan=False cmd="C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node.exe" "C:\Users\Duanyi\AppData\Local\JianyingHubMCP\runtime-builds\0f49d68896ebe21048398a4b8433ff693e4bd052c86aebed4c11437d26d72ebc\server.mjs" "--standalone" "--shared-backend"
+PROC name=node.exe pid=888444 ppid=887248 orphan=False cmd=C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node.exe C:\Users\Duanyi\AppData\Local\JianyingHubMCP\runtime-builds\0f49d68896ebe21048398a4b8433ff693e4bd052c86aebed4c11437d26d72ebc\gateway.mjs
+PROC name=alpha-file-manager.exe pid=416312 ppid=12240 orphan=False cmd="F:\soft\00selfmade\filemanager\sigma-file-manager\src-tauri\target\release\alpha-file-manager.exe" 
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=776312 ppid=640056 orphan=False cmd="D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe" cli --app-root "D:\Program Files\Claude Code Haha\resources\app.asar" --print --agent-profile standard --verbose --sdk-url ws://127.0.0.1:62926/sdk/53c1d0e3-85e4-4e8a-9070-2a0fb65b343a?token=58f44245-a6e5-4d78-9422-eca5374ec3eb --enable-auth-status --input-format stream-json --output-format stream-json --include-partial-messages --session-id 53c1d0e3-85e4-4e8a-9070-2a0fb65b343a --replay-user-messages --model MiniMax-M3.1-Flash --effort high --dangerously-skip-permissions
+PROC name=node.exe pid=223108 ppid=549468 orphan=False cmd="C:\Users\Duanyi\AppData\Local\Doubao\User Data\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\\node.exe"  "C:\Users\Duanyi\AppData\Local\Doubao\User Data\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node_modules\npm\bin\npx-cli.js" --yes "--package=@capcut/jianying-mcp@0.8.87" "--registry=https://registry.npmjs.org/" jianying-mcp
+PROC name=node.exe pid=554068 ppid=146660 orphan=False cmd="node"   "C:\Users\Duanyi\AppData\Local\Doubao\User Data\sandbox_runtime\.cache\node\npm-cache\_npx\446c24e4c2f35baa\node_modules\.bin\\..\@capcut\jianying-mcp\bin\jianying-mcp.cjs" 
+PROC name=node.exe pid=546364 ppid=554068 orphan=False cmd="C:\Users\Duanyi\AppData\Local\Doubao\User Data\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node.exe" "C:\Users\Duanyi\AppData\Local\Doubao\User Data\sandbox_runtime\.cache\node\npm-cache\_npx\446c24e4c2f35baa\node_modules\@capcut\jianying-mcp\runtime\server.mjs" --standalone
+PROC name=node.exe pid=547844 ppid=887248 orphan=False cmd=C:\Users\Duanyi\AppData\Roaming\LarkShell\sandbox_runtime\bases\fa694f517e5995233c80a9a8db5212c2\node\node.exe C:\Users\Duanyi\AppData\Local\JianyingHubMCP\runtime-builds\0f49d68896ebe21048398a4b8433ff693e4bd052c86aebed4c11437d26d72ebc\gateway.mjs
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=862236 ppid=640056 orphan=False cmd="D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe" cli --app-root "D:\Program Files\Claude Code Haha\resources\app.asar" --print --agent-profile standard --verbose --sdk-url ws://127.0.0.1:62926/sdk/4df1404c-065b-4ec3-9fe0-b5369fd64813?token=55e54890-bf93-4a2e-8bbd-2842ee449208 --enable-auth-status --input-format stream-json --output-format stream-json --include-partial-messages --session-id 4df1404c-065b-4ec3-9fe0-b5369fd64813 --replay-user-messages --model auto --effort high --dangerously-skip-permissions
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=812536 ppid=640056 orphan=False cmd="D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe" cli --app-root "D:\Program Files\Claude Code Haha\resources\app.asar" --print --agent-profile standard --verbose --sdk-url ws://127.0.0.1:62926/sdk/af2f8bb5-2aa9-4bd6-8644-5debf7ed5a40?token=bc2fed59-50a3-493a-aa9f-e163f0f00c11 --enable-auth-status --input-format stream-json --output-format stream-json --include-partial-messages --resume af2f8bb5-2aa9-4bd6-8644-5debf7ed5a40 --replay-user-messages --model deepseek-v4.1-flash-1017 --effort medium --dangerously-skip-permissions
+PROC name=claude-sidecar-x86_64-pc-windows-msvc.exe pid=850892 ppid=640056 orphan=False cmd="D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe" cli --app-root "D:\Program Files\Claude Code Haha\resources\app.asar" --print --agent-profile standard --verbose --sdk-url ws://127.0.0.1:62926/sdk/1a94af06-d488-41bd-b7d0-3147f4b0b67d?token=6d2b2a94-2596-462b-a341-e2b163a2db9e --enable-auth-status --input-format stream-json --output-format stream-json --include-partial-messages --session-id 1a94af06-d488-41bd-b7d0-3147f4b0b67d --replay-user-messages --model deepseek-v4.1-flash-1017 --effort high --dangerously-skip-permissions
+PROC name=node.exe pid=874616 ppid=876056 orphan=False cmd="node"   "C:\Users\Duanyi\AppData\Roaming\npm\\node_modules\rea-agents\scripts\rea.mjs" "--mcp"
+== 23:57 MONITOR CONCLUSION (reminder self-cdadaf34 fired 23:30; turn executed 23:57) ==
+VERDICT=CHAIN_ALIVE_PROGRESSING
+- stage9 ring ALIVE: last msg ts=1795967829961 (~23:57:10), source=background-task turn_task_delivery_a42dcfc4; content=run4 linker fix effective M1-M7 all PASS, handling M8 expected-red set (M6 collateral assertion, analogy M9) + ENV foreground recheck; lock renewed 23:56:39 matches disk.
+- LOCK LIVE: holder=stage9 ring, heartbeat 23:56:39 ttl1800 => ~00:26:39; stage/title labels still 8 = adopt kept old labels, normal.
+- LEDGER: STATUS=running CURRENT=9 NOTES=54 UPDATED=22:15:50 (close not committed yet, normal); stage9 pending.
+- GATES 23:00-23:52: i18n drift recheck (drift-keys-verdict 23:00:56) -> npm-check 23:08 -> mutate run1-3 (cargo ACL issue fixed by worker 23:31:30 acl-fix-report.md; M1-run3-linkfail 23:34) -> mutate.cjs rewrite 23:37 -> full battery rerun 23:48-23:52 (cargo-baseline + M1-M5 + vitest M6-M8 + mutate-verdict.txt 23:52:24).
+- INV9 grew 17601 -> 25255 B @23:33:28.
+- ACCEPT PREP: accept\b92-accept-data.cjs 3613 B @23:24:23 (fixture data script); accept\verdict.txt=ABSENT (real-machine acceptance not done).
+- PACKAGING not started: no tauri build artifacts; no cargo/rustc procs at sample instant (between runs).
+- PORCELAIN=227 unchanged (implementation frozen since 22:50; new artifacts under ignored .superpowers); HEAD=d788adf5 unchanged; CPU=42.
+- PROC BOUNDARY: AFM PID416312 PPID=12240=explorer user-owned untouched; cc-haha sidecars + LarkShell/Jianying MCP node = other projects/user apps untouched; no filemanager orphans.
+- THREAT MODEL recheck: inventory direct-read lines below.
+- NEXT ROUND (~00:27): expect mutation close -> tauri:build -> real-machine acceptance (backup -> fixture -> accept -> kill -> restore -> byte check) -> ledger stage_done 9 + set_status=done + lock release. GREEN = ledger done + NOTES 55 + accept\verdict.txt conclusion PASS. If NOTES still 54 + no new artifacts + silence >30min + lock STALE => report user.
+== THREAT LINES (inventory direct read) ==
+THREAT L11: 1. `a7e7d05a`（上游 #578）：可选默认终端设置。设置页 general 分类新增 Default Terminal 区段（system / detected / custom 三模式）；custom 模式允许用户指定程序与参数模板（`{directory}` 占位符）；后端新增 `open_custom_terminal` / `validate_custom_terminal_program` 两条命令，带完整命令执行面防护与错误码回退策略。34 文件 +2653/-71。
+THREAT L14: 两 commit 合计写集去重后 **35 个产品文件**（见 §4）。这是命令执行面改动，**先威胁建模裁决、再机械实施、再鉴别性验收**；UI 有改动 ⇒ 必须真机验收（tauri build 打包产物 + 自造夹具）。
+THREAT L40: - `src/utils/expand-leading-tilde.ts`（含 `stripOnePairOfMatchingQuotes`）与 `src/utils/source-display-name.ts`（含 `basenameFromPath`）均在盘，直接复用。
+THREAT L43: ## 3. 威胁建模与裁决（命令执行面）
+THREAT L45: 信任边界：custom 终端是**本地用户显式配置自己的启动命令**，与上游一致；防护目标是「目录路径/参数中的 shell 元字符不得变成注入」「非法配置必须报可读错误而不是静默错启动」「提权取消不得误回退」。裁决一律**机械采纳上游防护**，AFM 侧另加持久化往返与注册对齐两项本地风险。
+THREAT L49: | T1 | 目录路径含 `& \| < > ^ %` 等元字符 → shell 注入 | 路径在分词**后**替换 `{directory}`，作为单一参数传递；Windows 引号规则（含元字符/空格必引号、反斜杠 2n+1 规则）；永不字符串插值进 shell | Rust `keeps_a_path_with_shell_metacharacters_as_one_argument` + 真机元字符夹具 |
+THREAT L50: | T2 | 程序/参数含 `\0 \n \r` → 截断/参数注入 | 前端 normalize 与后端 validate 双层拒绝控制字符 | Rust `rejects_a_directory_and_a_command_with_a_newline` + FE 对应用例 |
+THREAT L51: | T3 | cmd.exe 的 `%VAR%` 展开 → 路径被二次解释 | `escape_cmd_percent`：`%`→`%%cd:~,%`；cmd 直启带 `/e:ON /v:OFF /d` | Rust `windows_command_line_keeps_cmd_directories_intact` |
+THREAT L52: | T4 | `.bat/.cmd` 程序 → 批处理注入 | 改写为 `cmd.exe /e:ON /v:OFF /d /c "{payload}"`，payload 强制引号双层规则 | Rust windows 命令行用例 + 代码审计 |
+THREAT L53: | T5 | macOS 提权 AppleScript 字符串插值 → 注入 | `quoted form of`，无插值；取消检测 `(-128)` | Rust `admin_applescript_quotes_paths_instead_of_interpolating_them` |
+THREAT L54: | T6 | 程序不存在 / 目录不存在 → 静默失败或错启动 | 绝对路径 `is_file` / 裸名 where/which（2s 超时）；目录 `exists()+is_dir()` 前置校验；错误码驱动回退 | Rust `rejects_a_missing_program_and_a_missing_directory`、`finds_a_program_on_path_and_rejects_an_unknown_name` |
+THREAT L58: | T10 | AFM 本地：settings 注册 / i18n / 组件路径与上游漂移 | 按 AFM 实际注册结构插入；17 语言包按上游译文逐包合并后 `npm run sync-i18n` 校验 | `npm run ts` + sync-i18n 无意外 diff + 真机区段可见 |
+THREAT L99: 6. 自检（worker 侧）：`npm run ts`；定向 vitest（default-terminal.test.ts + user-settings.test.ts）；cargo test --lib terminal（环境注入见 worker 派工书）。全量门禁由控制器独立重跑。
+THREAT L114: | M2 | T2 控制字符拒绝 | custom.rs 校验函数 | rejects_a_directory_and_a_command_with_a_newline |
+THREAT L115: | M3 | T3 cmd % 转义 | escape_cmd_percent | windows_command_line_keeps_cmd_directories_intact |
+THREAT L116: | M4 | T5 AppleScript quoted form | macOS 提权脚本构造 | admin_applescript_quotes_paths_instead_of_interpolating_them |
+THREAT L117: | M5 | T6 目录/程序前置校验 | custom.rs 校验入口 | rejects_a_missing_program_and_a_missing_directory |
+THREAT L119: | M7 | T7 引号感知分词 | splitTerminalArguments 改朴素空白 split（忽略引号） | default-terminal.test.ts › buildCustomTerminalLaunch › `replaces a quoted placeholder without keeping the quotes as part of the argument` |
+THREAT L123: 具名用例来源：`.superpowers\sdd\b92\upstream\default-terminal.test.ts`（24 用例，盘上回读 :20–253）与 `storage-test-post.ts`（:443–502）。FE 控制字符/未闭合引号拒绝由 `rejects an empty command, a command with a newline, and an unclosed quote` 覆盖（M2 的 FE 对照，不另立变异）。
+THREAT L133: | A3 | custom 模式填合法程序+参数 | 校验通过、落盘 terminal.customCommand/customArgs |
+THREAT L138: | A8 | 元字符夹具目录打开终端 | 窗口打开、cwd 正确、无注入执行（截图取证） |
+THREAT L153: - 22:3x 威胁建模裁决 + 写集声明落盘（本文件 §3–§6）；上游目标态预提取至 `.superpowers\sdd\b92\upstream\`。
+THREAT L159: - 23:0x 真机准备：夹具 FIXTURE_DIRS=3（`meta & ( ) ; ! % ^ dir`、`percent%cd~name dir`、`plain space dir`，各含 marker.txt）落 `.superpowers\sdd\b92\fixture\`（Windows 目录名禁 `"` ⇒ 上游 quote 目录夹具不建）；`build-b92.cmd`（834 B）就绪（纯 ASCII、内部 log 重定向、vcvars + Rust 1.90.0-x86_64-pc-windows-msvc 钉住；启动前须杀 target/release 残留实例）。
+THREAT L160: - 23:1x 变异锚点全部盘上字节级复核（default-terminal.ts:90–214、custom.rs:130–249 与 :365–389、user-settings.ts:310–325，缩进逐字核实）。首跑驱动（bg_3ca97db2）19 秒终态 MUTATE_EXIT=1，verdict=`OVERALL=MUTATIONS_FAIL VCVARS_DUMP_FAIL`；3 个目标文件全部 RESTORE_OK。pristine sha256（写集审计复用）：custom.rs=`0f32ba0dc793b5ada57f7dd84bf486441793abd6ba92f69332b6f7d30166027e`（22271 B）、default-terminal.ts=`a984fdc4c3fc274b83aba9dd6de8c17a3e37dc88983390716aee050b2eb520f4`（8205 B）、user-settings.ts=`04a2047152ce3756120e849afa05f7aa47a9fa15c732ae0410d7518708ab91ec`（33605 B）。**根因**：node spawnSync 对含空格引号的 `cmd /c` 内联命令重 quoting 破坏 vcvars 调用。**修复（已落盘）**：① msvcEnv() 改纯 ASCII wrapper `ctrl\ctrl-vcvars-dump.cmd`（chcp 65001 + call vcvars64 + set > vcvars-env.txt），spawnSync `cmd /d /c` 走无空格路径，读 env 文件解析 + VSCMD_VER/INCLUDE 存在性校验；② 修基线硬计数与 ENV 容忍自相矛盾（`expectPassed = envRedflag ? 1849 : 1850`）；③ 变异重试后 ENV_TEST 持续红 ⇒ 恰 1 额外红精确容忍 + `ENV_REDFLAG_FINAL` verdict 行，**前台控制台直跑复核为收链前置义务**。驱动重写 13075 B；首跑证据归档 `ctrl\mutate-run1.log` / `ctrl\mutate-verdict-run1.txt`。
+THREAT L162: - **M7 偏离裁决**：§6.2 字面描述「朴素空白 split」会连带红 unclosed-quote 测试（违反恰红一个）；改用「引号保留进 token」双插入点变异（current+=character 保留引号），具名红测试不变（`replaces a quoted placeholder without keeping the quotes as part of the argument`）。变异权威文本在 `ctrl\mutate.cjs`。
+EXISTS F:\soft\00selfmade\filemanager\sigma-file-manager\.superpowers\sdd\b92\build-b92.cmd MTIME=11-29 22:33:55 BYTES=834
+EXISTS F:\soft\00selfmade\filemanager\sigma-file-manager\.superpowers\sdd\b92\fixture MTIME=11-29 22:33:59 BYTES=1
+EXISTS F:\soft\00selfmade\filemanager\sigma-file-manager\.superpowers\sdd\b92\upstream MTIME=11-29 22:30:02 BYTES=1
+FIXTURE_FILE 22:34:04 754 fixture\make-fixture.cjs
+FIXTURE_FILE 22:34:09 42 fixture\meta & ( ) ; ! % ^ dir\marker.txt
+FIXTURE_FILE 22:34:09 39 fixture\percent%cd~name dir\marker.txt
+FIXTURE_FILE 22:34:09 35 fixture\plain space dir\marker.txt

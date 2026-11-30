@@ -1,0 +1,14 @@
+{
+  "append_stage": {
+    "id": 6,
+    "title": "closeout and hand-off",
+    "status": "in_progress",
+    "session_id": "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc",
+    "started_at": "2026-11-27T16:20:00+08:00",
+    "evidence": "docs/relay/stage-6-closeout.md"
+  },
+  "notes_append": [
+    "2026-11-27 stage 6 (closeout and hand-off) was ABSORBED by the stage-5 session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc. Reason: CreateSession for relay-06of06-closeout-handoff returned state=review / requiresReview=true on two attempts (the desktop wants a human to approve the model allocation card), so no stage-6 session could be created in this unattended chain, and fabricating a session id is forbidden. Stage 6 write set is documentation + ledger only (no product code, no suites, no concurrent write set), so the absorption carries no product or concurrency risk. This deviation is recorded on purpose.",
+    "2026-11-27 stage 6 opens with the ledger in a state the earlier brief got wrong: stages[] held ids 1..5 only (all done) while current_stage was already 6 and max_stages 6 - stage 6 was NOT yet registered. Consequence: the closeout needs TWO gate commits (append_stage id=6 first, then stage_done=6 + set_status=done), not one. bump_current_stage must stay off (6 is already the cap). The stage-6 brief at docs/relay/next-relay-prompt.txt was corrected by the controller commit 9f006c5 to state this."
+  ]
+}

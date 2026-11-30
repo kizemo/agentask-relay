@@ -1,0 +1,24 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "batch export progress and summary UI",
+    "status": "done",
+    "session_id": "9a405849-66a6-43e1-8364-e9de8133829f",
+    "started_at": "2026-11-27T00:27:00+08:00",
+    "evidence": "docs/relay/stage-2-export-progress.md",
+    "result": "canvas export result contract split skipped vs failed (CanvasImagesExportResult.failed added); completion summary card with succeeded/failed/skipped lists; typecheck 0 errors; build pass; phase132 e2e 50 PASS / 0 FAIL",
+    "docs_backfill": "README 5.143, task.md phase139 section, docs/relay/stage-2-export-progress.md, commit 60c97d1"
+  },
+  "stage_done": 2,
+  "bump_current_stage": true,
+  "sessions_append": [
+    "9a405849-66a6-43e1-8364-e9de8133829f"
+  ],
+  "notes_append": [
+    "stage2 done 2026-11-27: dabi canvas export separates failed from skipped (probe CanvasPanel-BUNuSzgr.js @242733); ecclaw contract now returns {files, skipped, failed}; summary card renders succeeded/failed/skipped lists; e2e phase132 50/0",
+    "2026-11-27 controller session 9a405849-66a6-43e1-8364-e9de8133829f executed stage 2 directly (batch export summary card, commit 60c97d1); ledger current_stage=3. Next stage is 3 (dabi psd/video export probe, product code zero change expected)."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-2-export-progress.md"
+  ]
+}

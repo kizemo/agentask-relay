@@ -131,7 +131,12 @@ function Get-ProfileDirectories {
 }
 
 # --- 1. parameters --------------------------------------------------------------
-$cliRuntimes = @('claude-code', 'codex')
+$cliRuntimes = @('claude-code', 'codex', 'cc-haha')
+# cc-haha (the Claude Code Haha desktop client) speaks the same CLI protocol as
+# Claude Code: the same flags, the same --output-format json result and the
+# same session id in the output. Only the executable and the provider are
+# different, so both runtimes share every branch of the command builder.
+$isClaudeCli = ($Runtime -eq 'claude-code' -or $Runtime -eq 'cc-haha')
 if ($cliRuntimes -notcontains $Runtime) {
   Say ("FAIL reason=runtime_not_cli runtime=" + $Runtime + " cli_runtimes=" + ($cliRuntimes -join ','))
   exit 2
@@ -154,6 +159,69 @@ if (-not (Test-Path -LiteralPath $WorkspaceDir -PathType Container)) {
 $WorkspaceDir = (Resolve-Path -LiteralPath $WorkspaceDir).Path
 if ($MaxTurns -lt 0) { $MaxTurns = 0 }
 
+# --- 1b. the cc-haha launcher --------------------------------------------------
+# The Claude Code Haha desktop client installs its own CLI launcher:
+#   %USERPROFILE%\.local\bin\claude-haha.cmd
+# and that launcher declares the three things the sidecar needs:
+#   set "SIDECAR=..."            the bundled Claude Code binary
+#   set "APP_ROOT=..."           the app root the sidecar is started with
+#   set "CLAUDE_CONFIG_DIR=..."  the config dir that carries the cc-haha provider
+# The launcher is read instead of guessed, and the sidecar is started directly: a
+# .cmd would put the prompt through cmd.exe quoting, and a prompt of a few
+# kilobytes with quotes and newlines does not survive that.
+function Resolve-ClaudeHahaCli {
+  $result = [pscustomobject]@{ Exe = ''; Prefix = @(); ConfigDir = ''; Source = 'none' }
+  $candidates = New-Object System.Collections.Generic.List[string]
+  if (-not [string]::IsNullOrWhiteSpace($env:CC_HAHA_CLI)) { $candidates.Add([string]$env:CC_HAHA_CLI) }
+  foreach ($profile in @(Get-ProfileDirectories)) {
+    $candidates.Add((Join-Path $profile '.local\bin\claude-haha.cmd'))
+  }
+  $launcher = ''
+  foreach ($c in @($candidates)) {
+    if ((-not [string]::IsNullOrWhiteSpace($c)) -and (Test-Path -LiteralPath $c -PathType Leaf)) { $launcher = $c; break }
+  }
+  $sidecar = ''
+  $appRoot = ''
+  $configDir = ''
+  if ($launcher -ne '') {
+    $launcherText = ''
+    try { $launcherText = [IO.File]::ReadAllText($launcher) } catch { $launcherText = '' }
+    if ($launcherText -match '(?im)^\s*set\s+"SIDECAR=(.+?)"\s*$') { $sidecar = $Matches[1].Trim() }
+    if ($launcherText -match '(?im)^\s*set\s+"APP_ROOT=(.+?)"\s*$') { $appRoot = $Matches[1].Trim() }
+    if ($launcherText -match '(?im)^\s*set\s+"CLAUDE_CONFIG_DIR=(.+?)"\s*$') { $configDir = $Matches[1].Trim() }
+    if ($sidecar -ne '' -and (Test-Path -LiteralPath $sidecar -PathType Leaf)) {
+      $result.Exe = $sidecar
+      $result.Prefix = @('cli', '--app-root', $appRoot)
+      $result.ConfigDir = $configDir
+      $result.Source = 'claude-haha.cmd'
+      return $result
+    }
+  }
+  # The launcher is gone but the desktop client is still installed: the sidecar
+  # is looked up in the standard install roots.
+  $roots = New-Object System.Collections.Generic.List[string]
+  foreach ($pf in @([Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'), $env:LOCALAPPDATA)) {
+    if ([string]::IsNullOrWhiteSpace([string]$pf)) { continue }
+    $roots.Add((Join-Path $pf 'Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries'))
+  }
+  foreach ($r in @($roots)) {
+    if (-not (Test-Path -LiteralPath $r -PathType Container)) { continue }
+    $hit = @(Get-ChildItem -LiteralPath $r -Filter 'claude-sidecar*.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($hit.Count -gt 0) {
+      $result.Exe = $hit[0].FullName
+      $result.Prefix = @('cli', '--app-root', $r)
+      $result.ConfigDir = $configDir
+      $result.Source = 'install_root'
+      return $result
+    }
+  }
+  if ((-not [string]::IsNullOrWhiteSpace($env:CC_HAHA_CLI)) -and (Test-Path -LiteralPath $env:CC_HAHA_CLI -PathType Leaf)) {
+    $result.Exe = [string]$env:CC_HAHA_CLI
+    $result.Source = 'env'
+  }
+  return $result
+}
+
 # --- 2. build the command ------------------------------------------------------
 # Session id resolution. On claude-code the id is known BEFORE the run, and that
 # is what makes an unattended chain work: the lock can be handed over to the new
@@ -163,7 +231,7 @@ if ($MaxTurns -lt 0) { $MaxTurns = 0 }
 # then a fresh UUID.
 $requestedSessionId = ''
 $sessionIdSource = 'none'
-if ($Runtime -eq 'claude-code') {
+if ($isClaudeCli) {
   if (-not [string]::IsNullOrWhiteSpace($SessionId)) {
     $parsedId = [guid]::Empty
     if ([guid]::TryParse($SessionId, [ref]$parsedId)) {
@@ -254,9 +322,30 @@ $settingsFile = Join-Path $WorkspaceDir 'docs\relay\relay-settings.json'
 
 $cmdArgs = @()
 $exe = ''
+# The cc-haha launcher is a prefix of its own: the sidecar takes the cli
+# subcommand and the app root before the Claude Code flags.
+$cliPrefix = @()
 
-if ($Runtime -eq 'claude-code') {
-  $exe = 'claude'
+if ($isClaudeCli) {
+  if ($Runtime -eq 'cc-haha') {
+    # The cc-haha CLI is not a stock "claude" on the PATH: the desktop client
+    # installs its own launcher (claude-haha.cmd) that runs the bundled sidecar
+    # with the cc-haha config dir and the cc-haha provider. A stock Claude Code
+    # CLI would answer with a different provider, so the launcher is resolved
+    # by name and its own declaration is read, never guessed.
+    $resolved37 = Resolve-ClaudeHahaCli
+    if ($resolved37.Exe -ne '') {
+      $exe = $resolved37.Exe
+      $cliPrefix = @($resolved37.Prefix)
+      if ($resolved37.ConfigDir -ne '') { $env:CLAUDE_CONFIG_DIR = $resolved37.ConfigDir }
+      Say ("SPAWN_CC_HAHA_CLI exe=" + $exe + " prefix=" + ($cliPrefix -join ' ') + " config_dir=" + $resolved37.ConfigDir + " source=" + $resolved37.Source)
+    } else {
+      $exe = 'claude'
+      Say 'WARN reason=cc_haha_cli_not_found action=fallback_to_path_lookup hint=install_the_cc_haha_cli_or_set_CC_HAHA_CLI'
+    }
+  } else {
+    $exe = 'claude'
+  }
   # The prompt goes LAST, after every option. On the CLI build measured in B10 the
   # argument parser stops at the first positional argument, so a flag that follows
   # the prompt is dropped: with the prompt first, --settings, --permission-mode,
@@ -264,7 +353,9 @@ if ($Runtime -eq 'claude-code') {
   # ignored, the link ran in default mode and every pwsh call came back as
   # "This command requires approval". With the prompt last the same command
   # honours every flag.
-  $cmdArgs = @('--output-format', 'json', '--session-id', $requestedSessionId, '--add-dir', $WorkspaceDir)
+  $cmdArgs = @()
+  if ($cliPrefix.Count -gt 0) { $cmdArgs += $cliPrefix }
+  $cmdArgs += @('--output-format', 'json', '--session-id', $requestedSessionId, '--add-dir', $WorkspaceDir)
   if (-not [string]::IsNullOrWhiteSpace($Model)) { $cmdArgs += @('--model', $Model) }
   if (-not [string]::IsNullOrWhiteSpace($PermissionMode)) { $cmdArgs += @('--permission-mode', $PermissionMode) }
   if (-not [string]::IsNullOrWhiteSpace($AllowedTools)) { $cmdArgs += @('--allowedTools', $AllowedTools) }
@@ -280,7 +371,10 @@ if ($Runtime -eq 'claude-code') {
     $exeProbe = Get-Command $exe -ErrorAction SilentlyContinue
     if ($null -ne $exeProbe) {
       try {
-        foreach ($h in @(& $exeProbe.Source --help 2>&1 | ForEach-Object { [string]$_ })) {
+        $probeArgs = @()
+        if ($cliPrefix.Count -gt 0) { $probeArgs += $cliPrefix }
+        $probeArgs += '--help'
+        foreach ($h in @(& $exeProbe.Source @probeArgs 2>&1 | ForEach-Object { [string]$_ })) {
           if ($h -match '--max-turns') { $turnsFlagKnown = $true; break }
         }
       } catch {
@@ -316,7 +410,7 @@ Say ("SPAWN_COMMAND " + $exe + ' ' + ($display -join ' '))
 Say ("SPAWN_PROMPT_FILE file=" + $promptPath + " chars=" + $promptText.Length)
 Say ("SPAWN_WORKSPACE dir=" + $WorkspaceDir)
 Say ("SPAWN_SESSION_ID id=" + $requestedSessionId + " source=" + $sessionIdSource)
-if ($Runtime -eq 'claude-code') {
+if ($isClaudeCli) {
   # The rules are printed as well as written: the log of a run says exactly which
   # permissions the link had, and a dry run shows them without touching the disk.
   Say ("SPAWN_SETTINGS_JSON " + $headlessSettings)
@@ -334,7 +428,7 @@ if (-not $Execute) {
 # The file has to exist before the runtime starts: a --settings path that is not
 # there is a hard error in the CLI, and a chain that starts with a missing
 # permission layer dies on its very first command.
-if ($Runtime -eq 'claude-code') {
+if ($isClaudeCli) {
   try {
     $settingsDir = Split-Path -Parent $settingsFile
     if (-not (Test-Path -LiteralPath $settingsDir -PathType Container)) {
@@ -379,7 +473,7 @@ if ($AdoptLock) {
     foreach ($permitLine in $permitOut) { Say ("SPAWN_OUTPUT " + $permitLine) }
     exit 3
   }
-  if ($Runtime -eq 'claude-code' -and $requestedSessionId -ne '') {
+  if ($isClaudeCli -and $requestedSessionId -ne '') {
     & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript -Action adopt -SessionId $requestedSessionId -Nonce $permitNonce
     $lockExit = $LASTEXITCODE
     if ($lockExit -ne 0) {
@@ -501,7 +595,7 @@ if ($runExit -ne 0) {
 
 # --- 5. extract the session id --------------------------------------------------
 $sessionId = ''
-if ($Runtime -eq 'claude-code') {
+if ($isClaudeCli) {
   $m = [regex]::Match($outText, '"session_id"\s*:\s*"([^"]+)"')
   if ($m.Success) { $sessionId = $m.Groups[1].Value }
   if ($sessionId -eq '') { $sessionId = $requestedSessionId }

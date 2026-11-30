@@ -1,0 +1,5 @@
+{
+  "append_stage": { "id": 1, "title": "phase143 label drag into group (delivered)", "session_id": "f0ad6b56-59bf-49c9-a092-14e9b2320833" },
+  "ledger_docs_append": [ "docs/relay/stage-1-tab-drag-group.md" ],
+  "notes_append": [ "stage1 (phase143) delivered 2026-11-27 by session phase144: pointer drag drop on tab strip into group chip or member tab; drop on blank = leave group; evidence docs/relay/stage-1-tab-drag-group.md; gates typecheck0 build0 selftest16 phase95-e2e 334/0/1 affected 187/0; L1 not run (no IPC contract change), baseline run180 3002/4/3" ]
+}

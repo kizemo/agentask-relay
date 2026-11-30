@@ -1,0 +1,18 @@
+{
+  "stage_done": 5,
+  "stage_fields": {
+    "result": "run180 = 3002 PASS / 4 FAIL / 3 SKIP (baseline run179 = 2976/4/3, delta +26). Per-suite diff over 107 suites shows only two changed: phase132 41->50 (+9, stage 2 export summary card) and phase95 271->288 (+17, stage 4 vertical tab strip); 9+17=26 closes exactly. Red suites identical to run179 (phase89 19/1, phase3r 29/2, phase4s 37/1); the rc=1-without-FAIL trio unchanged (login-state / poll-subscribe / whitelist); SKIP set unchanged (phase95 1, phase96 2). No new red point, so no single-suite re-run was needed; no assertion was edited and no product code was rolled back. run180 adopted as the new L1 baseline.",
+    "docs_backfill": "README 5.146, task.md status line + L1 diff round section, docs/relay/stage-5-l1-diff.md; log C:/Temp/ecclaw-verify/stage5-l1-run180.log, summary C:/Temp/ecclaw-verify/gui-summary.txt"
+  },
+  "bump_current_stage": true,
+  "sessions_append": [
+    "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc"
+  ],
+  "notes_append": [
+    "2026-11-27 stage 5 done: full L1 run180 = 3002 PASS / 4 FAIL / 3 SKIP (baseline run179 = 2976/4/3, delta +26). Per-suite diff over 107 suites: only phase132 41->50 (+9, stage 2 export summary card) and phase95 271->288 (+17, stage 4 vertical tab strip); 9+17=26 closes exactly. Red suites identical to run179 (phase89 19/1, phase3r 29/2, phase4s 37/1); rc=1-without-FAIL trio unchanged (login-state / poll-subscribe / whitelist); SKIP set unchanged (phase95 1, phase96 2). No new red point -> no single-suite re-run needed; no assertion edited, no product rollback. Pre-flight: 8897 fixture-writer.cjs and 8898 fixture-server.cjs newly started and probed alive; no duplicate runner (gui-runner.lock absent); the batch ran in the main checkout F:/soft/00selfmade/ecclaw (not the harness worktree). run180 adopted as the new L1 baseline.",
+    "2026-11-27 stage 5 pre-flight facts worth keeping: the 8897/8898 mock servers are NOT started by the runner - they are C:/Temp/ecclaw-verify/fixture-writer.cjs (8897, serves /api/writer/stats) and C:/Temp/ecclaw-verify/fixture-server.cjs (8898); both must be started manually and probed before a full L1 batch. The runner's own mutex lock is C:/Temp/ecclaw-verify/gui-runner.lock (absent = no other runner). The runner overwrites C:/Temp/ecclaw-verify/gui-summary.txt with only the suites of the last invocation, so a single-suite re-run destroys the full-batch summary - extract per-suite lines from the batch log instead."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-5-l1-diff.md"
+  ]
+}

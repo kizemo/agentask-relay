@@ -1,0 +1,10 @@
+{
+  "next_session_id": "48536794-d96a-41f2-a800-36a133470a7f",
+  "sessions_append": [
+    "48536794-d96a-41f2-a800-36a133470a7f"
+  ],
+  "notes_append": [
+    "stage3 session launched 2026-11-27: session 48536794-d96a-41f2-a800-36a133470a7f (title=phase146, workdir F:\\soft\\00selfmade\\ecclaw, worktree .claude\\worktrees\\desktop-main-48536794, model MiniMax-M3.1-Flash); relay lock adopted to that session id",
+    "stage3 scope = L1 full run181 vs baseline 3002 PASS / 4 FAIL / 3 SKIP + tab drag sort candidate; next_session_id recorded so the stage3 link can self-identify"
+  ]
+}

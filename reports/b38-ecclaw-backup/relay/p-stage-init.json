@@ -1,0 +1,8 @@
+{
+  "append_stage": [
+    {"id": 1, "title": "stage 1 evidence inventory (no product code)", "status": "pending"},
+    {"id": 2, "title": "stage 2 implementation (scope decided by stage 1)", "status": "pending"},
+    {"id": 3, "title": "stage 3 verification and gates (full diff + candidate re-eval)", "status": "pending"},
+    {"id": 4, "title": "stage 4 closeout and handoff", "status": "pending"}
+  ]
+}

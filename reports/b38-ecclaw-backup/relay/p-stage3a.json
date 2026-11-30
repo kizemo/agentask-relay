@@ -1,0 +1,10 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "canvas psd / video export立项探针",
+    "session_id": "7d20641c-3298-49ce-83eb-86437e6d0c48",
+    "started_at": "2026-11-27T10:20:00+08:00",
+    "status": "in_progress",
+    "evidence": "docs/relay/stage-3-psd-video-probe.md"
+  }
+}

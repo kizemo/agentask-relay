@@ -2962,3 +2962,455 @@ permit 被消费且 `consumed_by`=新 session / 子进程失败 ⇒ exit=3 + `FA
 2. **真链两环**：让真实 `claude` 起下一环（成本会递归自增，先设计好封顶与停止条件）。
 3. 真实已装项目 `-Force` 传播现场演练（沙箱版已由 b34(a) 覆盖）。
 4. B32+B33+B34+B35 工作树改动的 commit 处置（人工验收点）。
+
+---
+
+## B36 —— 修复版发到两个客户端（2026-11-28）
+
+### 背景
+
+B35 把「`relay-spawn.ps1` 遇到不支持的 `-MaxTurns` 会静默吞掉」这个缺陷修好了，
+但只修在仓库里。`scripts\publish-relay.ps1` 只认**一个** skill 根，所以第二个客户端
+cc-haha（Claude Code 用户级 skills：`C:\Users\Duanyi\.claude\skills\agentask-relay`）
+一直停在 B35 之前：8 件漂移、11 件缺失，`templates\relay-spawn.ps1` 仍是
+`1AC5B6B4B469D709:24478` —— 也就是说修复根本没生效。
+
+用户本轮指令：把修好后的工具更新到 MiniMax Code 和 cc-haha 两个客户端，确保生效的是修复版。
+
+### 目标
+
+把「两个客户端」做成**发布路径上的硬门禁**，而不是手工拷一次。
+
+### 做了什么
+
+1. 整文件重写 `scripts\publish-relay.ps1`（`C1631097A461C441:20187`）：新增 `-MirrorRoot` / `-NoMirror`；
+   探测 `$env:CLAUDE_CONFIG_DIR\skills\agentask-relay` 与 `$HOME` / `%USERPROFILE%` 下的
+   `.claude\skills\agentask-relay`；第二个根与主根**共用同一套逐件 sha16 判据**；
+   主根被 `-SkillRoot` / 环境变量钉住时跳过探测；`-Direction pull` 不碰第二个根；代码内无盘符字面量。
+2. `scripts\selftest.ps1`（`3113B26DDE87B460:203141`）插入 b36 块：在临时目录造「好副本 + 坏副本」，
+   先断言坏样本判红（exit 2、指名到具体文件、报出多余件），再断言 `publish` 修好后转绿。
+3. `tool\SKILL.md`（`2C6F8D4CA2641A12:34268`）发布段补「两个客户端、一套工具」的解析规则。
+
+### 进度（盘上回读）
+
+- 自测：`SUITE_END pass=562 fail=0`，进程退出码 0。留证
+  `tool\references\selftest-2026-11-28-b36.txt`（`D5D828B02CEBAB4F:62672`，CR=0）与
+  `tool\references\selftest-2026-11-28-b36.md`（含 b36 全部断言行与已验证/推断/未验证）。
+- 发布：`[RESULT] DIRECTION=publish STATUS=OK fail=0 warn=2`，日志 `reports\publish-b36-run1.txt`；
+  收尾 `[OK] mirror_in_sync root=C:\Users\Duanyi\.claude\skills\agentask-relay files=98`，
+  逐件 `[PUBLISH] … root=C:\Users\Duanyi\.claude\skills\agentask-relay`。
+- 三处 `templates\relay-spawn.ps1` 现均为 `01A9F10BD3D898EA:25437`，且都含
+  `max_turns_flag_unsupported`：仓库 `tool\`、MiniMax 根
+  `E:\Users\Duanyi\.minimax\.minimax\skills\agentask-relay`、cc-haha 根
+  `C:\Users\Duanyi\.claude\skills\agentask-relay`。这是「修复版已生效」的判据。
+- 两条 warn 仍是 `examples\practilog\docs\relay\` 的历史快照漂移（家规 3：只报不动）。
+
+### 裁决
+
+- 第二个客户端不做「一次性手工拷贝」，而是长进发布脚本 —— 门禁必须长在部署路径上。
+- 探测只在主根未被钉住时启用，否则自测会把临时目录的内容写进真实客户端目录。
+- `pull` 不支持第二个根：救援路径必须有单一来源。
+- 本轮不 commit / 不 push：git 写操作是人工验收点。
+
+### 未验证
+
+- 没有在 cc-haha 里真起一条链来观察 `-MaxTurns` 行为差异（要花真 claude 的钱，
+  且会写用户登记册），仍属人工验收点（`MANUAL_STEP real_session_activation`）。
+- 「新会话取到修复版」是依据「两端文件与 `tool\` 逐字节一致 + 技能按目录读盘」推断，未单独取证。
+
+### 下一段候选
+
+1. 在 cc-haha 里真起一条链，确认 `-MaxTurns` 修复在真 claude 上生效（人工验收点，要钱）。
+2. B32~B36 工作树改动的 commit 处置（人工验收点）。
+3. 多客户端机器上用 `RELAY_PORT_MIRROR_ROOTS` 的演练。
+
+---
+
+## Auto-appended by stop-auto-handoff hook (2026-11-28 22:04:24)
+
+C:\Users\Duanyi\.claude\projects\F--soft-00selfmade-agentask-relay\c804323e-32e2-429b-8a17-7de3b0062ded.jsonl
+
+### Summary
+Last assistant reply (2026-11-28T14:04:24.442Z): RELAY_PROBE_OK
+
+
+
+---
+
+## Auto-appended by stop-auto-handoff hook (2026-11-28 22:08:36)
+
+C:\Users\Duanyi\.claude\projects\F--soft-00selfmade-agentask-relay\3fbc8196-c57f-4cf0-84fe-01756eb7dedf.jsonl
+
+### Summary
+Last assistant reply (2026-11-28T14:08:35.998Z): NESTED_PROBE_OK
+
+---
+
+## B37 —— cc-haha 桌面端：接力链改走无头 CLI，链式推进，不再要主会话确认（2026-11-28）
+
+### 背景（用户报告 + 现场取证）
+
+用户报告：在 cc-haha（Claude Code Haha 桌面端）里用 agentask-relay 接力，指令是「持续推进任务、可以开新会话」，
+但实际行为是两点：① 每次新会话都由**主会话**发起，不是链式推进；② 每次都要在**主会话里人工确认**
+才真正开出新会话。自动化推进因此断链。
+
+现场取证（2026-11-28，盘上回读）：
+
+- 主会话 transcript `C:\Users\Duanyi\.claude\projects\F--soft-00selfmade-ecclaw\f527ec22-b4ca-4949-94d0-0220bfa74bac.jsonl`：
+  4 次 `CreateSession`，入参键是 `{title, workDir, prompt, runtime:{providerId, modelId}}`；4 次 tool_result **全是**
+  `"state":"review"`。
+- 两个子会话 transcript 的工具表里**没有** `CreateSession` ⇒ 子会话只能回头找主会话 ⇒ 链断在主会话，
+  主会话成了必须人工介入的枢纽。
+- cc-haha 前端 `D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\dist\assets\App-DNeZbNGJ.js`：
+  `autoApprove` / `auto_approve` / `approveSession` / `pendingApproval` / `requiresConfirmation` / `state:`review``
+  命中数**全为 0** ⇒ review 门禁在客户端**没有开关**，绕不过去。
+- ecclaw 的装置 descriptor `docs\relay\relay-runtime.json` 写的是 `runtime=mcode` / `next_link_mode=session_tool`
+  ⇒ 装置给 agent 的指令是「调 `session_create` 开下一环」；而 cc-haha 根本没有 `session_create` 这个工具，
+  只有主会话里的 `CreateSession`。**这就是「主会话发起 + 主会话确认」的来源。**
+- ecclaw 现场装置还是 11-25 旧版（`start-relay.ps1` 35754 B / `relay-spawn.ps1` 16484 B /
+  `relay-ledger.ps1` 19826 B / `relay-lock.ps1` 6429 B），B32~B36 的修复从未装进这个项目。
+
+### 根因与裁决
+
+1. **不再试图放行 review 门禁**（前端无开关，已实证）⇒ 完全绕开 `CreateSession`。
+2. cc-haha 升为**一等运行时** `cc-haha`：必须显式 `-Runtime cc-haha`（不静默切换）；descriptor 写
+   `next_link_mode=cli_driver`；规则同时写 `AGENTS.md` 与 `CLAUDE.md`；家规明令**禁止调用 `CreateSession`**。
+3. 链走 cc-haha 自己的**无头 CLI**：直接起 sidecar（`claude-sidecar-*.exe cli --app-root <binaries>`），
+   **不经过** `claude-haha.cmd` / cmd.exe —— 几 KB 的 prompt 里的引号与换行会被 cmd 层破坏。
+   `SIDECAR` / `APP_ROOT` / `CLAUDE_CONFIG_DIR` 三个值从 `claude-haha.cmd` 里**读出来**，不是猜的。
+4. **宿主门禁长在启动器（部署路径）**：启动器沿进程树向上 8 层识别宿主；宿主是 cc-haha 而契约不是
+   `cli_driver` 时 `exit 2`，并给出补救命令（重装为 `-Runtime cc-haha`）。安装器另加非致命
+   `WARN reason=cc_haha_present`。逃生阀 `RELAY_SKIP_HOST_GATE=1`。
+5. mcode 现有 prompt 与 `AGENTS-RELAY-BLOCK.md` **逐字节不动**（共享家规块不改）。
+
+### 本轮改动（工具本体，指纹为盘上回读）
+
+| 文件 | 指纹 sha16:bytes | 改了什么 |
+|---|---|---|
+| `tool\templates\ACTIVATION-SPAWN-cc-haha.md` | `1B1B15267A64CE39:2083` | **新建**：cc-haha 专用 spawn 规则（`SPAWN_RULE_BEGIN/END`）+ 命令段（`SPAWN_COMMAND_BEGIN/END`），明令禁止 `CreateSession` |
+| `tool\scripts\install-relay.ps1` | `E34ADFD29C8DE96C:52948` | `$knownRuntimes` 加 `cc-haha`；cc-haha 时 `next_link_mode=cli_driver`；规则同时写 CLAUDE.md；本机探测到 cc-haha 且 runtime=mcode 时 `WARN reason=cc_haha_present` |
+| `tool\templates\start-relay.ps1` | `C182B8B4BBF0F0DF:60394` | 新增 `-SimulateHostProcess`；cc-haha → `cli_driver`；新增 §1c2 宿主识别 `Get-RelayHostRuntime` + 错配硬门禁 `FAIL reason=host_runtime_mismatch`（exit 2）；逃生阀 `RELAY_SKIP_HOST_GATE=1` |
+| `tool\templates\relay-spawn.ps1` | `D78DAA124E737BDB:30325` | `$cliRuntimes` 加 `cc-haha`；新增 `Resolve-ClaudeHahaCli`（读 claude-haha.cmd → 直起 sidecar）；claude CLI 分支条件由 `-eq 'claude-code'` 改为 `$isClaudeCli` |
+| `tool\templates\AGENT-RELAY.md` | `77D218290AAA595B:42138` | §10.1 表加 cc-haha 行；新增 §10.8「cc-haha 的硬约束」 |
+| `protocol\AGENT-RELAY.md` | `77D218290AAA595B:42138` | 与模板逐字节一致（镜像，硬不变式） |
+| `scripts\selftest.ps1` | `372CE8D0A2C5E9D8:207747` | 新增 b37 用例块（12 条断言） |
+
+`device\start-relay.ps1` / `device\relay-spawn.ps1` 与 `tool\templates\` 同名件逐字一致（每次改完即同步）。
+
+### 判据（b37 用例块，全部有鉴别力）
+
+```
+b37_install_exit_zero exit=0
+b37_descriptor_exists
+b37_descriptor_runtime_is_cc_haha runtime=cc-haha
+b37_descriptor_link_mode_is_cli_driver mode=cli_driver
+b37_rule_goes_to_both_files（CLAUDE.md 也带规则）
+b37_claude_md_carries_the_cc_haha_spawn_rule
+b37_rule_forbids_the_create_session_tool
+b37_mcode_contract_install_exit_zero exit=0
+b37_host_mismatch_is_refused exit=2        ← 坏样本：mcode 契约 + cc-haha 宿主
+b37_host_mismatch_names_the_reason（host_runtime_mismatch）
+b37_cc_haha_host_is_accepted exit=0        ← 好样本：cc-haha 契约 + cc-haha 宿主
+b37_a_plain_cli_host_is_not_mistaken_for_cc_haha exit=0
+```
+
+**红样本先行**：修复前 `installer_cc_haha_exit=2`（`reason=runtime_unsupported`）、`host_gate_exit=0`（应为 2）
+—— 两条新判据在旧代码上确实判红；修好后转绿。好样本坏样本各跑一次。
+
+### 已验证 / 推断 / 未验证
+
+**已验证（盘上回读）**
+
+1. `SUITE_END pass=575 fail=0`，进程退出码 0（留证 `tool\references\selftest-2026-11-28-b37.txt`）。
+2. **真跑了一次 cc-haha 无头链接**（不是模拟）：`relay-spawn.ps1 -Runtime cc-haha -Execute` 解析出
+   `exe=D:\Program Files\Claude Code Haha\resources\app.asar.unpacked\src-tauri\binaries\claude-sidecar-x86_64-pc-windows-msvc.exe`、
+   `prefix=cli --app-root …`、`config_dir=E:\Users\Duanyi\.claude`（读自 `claude-haha.cmd`），
+   随后 `RELAY_SPAWN_OK runtime=cc-haha session_id=b6c8c2a7-0db2-4943-aa00-46d62df326a2`，
+   运行时输出 `"result":"RELAY_B37_PROBE"`、`is_error:false`。**session id 被正确解析出来**
+   —— 这正是链式推进需要的那个 id。
+3. 宿主门禁在真实夹具上验证：mcode 契约 + 模拟 cc-haha 宿主 → `exit 2` + `FAIL reason=host_runtime_mismatch`；
+   普通 `claude.exe` 宿主 → `exit 0`（不误判）。
+4. `tool\templates\AGENT-RELAY.md` 与 `protocol\AGENT-RELAY.md` 逐字节一致；
+   `device\` 与 `tool\templates\` 同名件逐字一致；kit 内 `.ps1` 全部 ASCII / 无 BOM / LF。
+
+**推断（有依据但未单独取证）**
+
+- 「新会话取到的就是修复版」：依据是两端技能根与 `tool\` 逐字节一致 + 技能按目录读盘。
+- cc-haha 无人值守推进时，链接自己关 stage 并开下一环的 agent 侧行为，**在 claude-code 上由 B10/B13 的
+  真链验证过**，cc-haha 走的是同一条 `cli_driver` 代码路径；但 cc-haha 自己的真链尚未跑（见「未验证」）。
+
+**未验证**
+
+- 没有在 cc-haha 里真起一条**多环**链（要花真 provider 的钱、会写用户登记册），
+  属人工验收点（`MANUAL_STEP real_session_activation`）。
+- 本轮没有 commit / push（git 写操作是人工验收点）。
+
+### 证据路径
+
+| 用途 | 路径 |
+|---|---|
+| 自测留证正文 | `tool\references\selftest-2026-11-28-b37.md` |
+| 原始日志（本条的事实来源） | `tool\references\selftest-2026-11-28-b37.txt` |
+| 自测沙箱 | `C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261128-225935` |
+| cc-haha 无头链接实跑输出 | `C:\Users\Duanyi\AppData\Local\Temp\relay-b37-fixture\docs\relay\relay-spawn-output\` |
+| 发布日志 | `reports\publish-b37-run1.txt` |
+| ecclaw 现场部署日志 | `reports\install-b37-ecclaw.txt` |
+
+### 工具坑（本轮新增）
+
+- 补丁脚本的幂等判断必须**先查新文本是否已存在**：先查锚点会把「新文本里含旧锚点行」的补丁**重复插入**
+  （本轮踩过：`start-relay.ps1` 报「参数列表中参数 `$SimulateHostProcess` 重复」）。
+- 可移植性审计 `kit_no_home_literals_in_code` 是**大小写不敏感**的：
+  `[Environment]::GetFolderPath('UserProfile')` 会被 `USERPROFILE` 命中判红；
+  取 profile 目录要走 `HOME` / `HOMEDRIVE+HOMEPATH` / ApplicationData 推导（与 `Get-ProfileDirectories` 一致）。
+- 门禁块被 `else { }` 包住 ⇒ 它**只在 CLI 运行时才跑**。「拒绝 mcode 契约」这件事必须放在**顶层**才有效。
+- 宿主门禁用例必须在**按 mcode 装的**夹具上跑：按 cc-haha 装的夹具默认就是 `cli_driver` 契约，
+  门禁无事可拒，判据会**假绿**（本轮踩过：先写成在 cc-haha 夹具上测错配，一直 exit 0）。
+- PowerShell 的 `[IO.File]::WriteAllLines` 在 Windows 上写 **CRLF**：用它改 `.ps1` 会把整份文件转成 CRLF
+  （本轮踩过：963 行被转，然后手工归一回 LF）。要保 LF 就用 `WriteAllText` + 显式 `"`n"`。
+
+### 下一段候选
+
+1. 在 cc-haha 里真起一条**多环**链，验收「链接自己关 stage、开下一环」这条 agent 侧行为（人工验收点，要花钱）。
+2. ecclaw 侧新链的起步（需要新的目标与计划文档，由人给）。
+3. B32~B37 工作树改动的 commit 处置（人工验收点）。
+4. `runtime_shards_present` 这类「魔法数 → 从真源推导」的门槛改法，是否推广到其他用例。
+
+### B37 补记：现场状态变化与 ecclaw 部署裁决（2026-11-28）
+
+**已验证（盘上回读）**
+
+1. **发布完成**：`reports\publish-b37-run1.txt` → `DIRECTION=publish STATUS=OK fail=0 warn=2`；
+   复核 `reports\publish-b37-verify.txt` → `DIRECTION=verify STATUS=OK fail=0 warn=2`。
+   两条 warn 来自 `examples\practilog\docs\relay\` 历史快照漂移（家规 8：只报不修）。
+2. **台账已追加**：`HANDOFF.md` 内 `## B37` 唯一命中，293072 B，CR=0，无 BOM；
+   本节 8 项文件指纹与盘上逐一相符（`FP_BAD=0`）。
+3. **现场状态与开工时不同**：开工时 ecclaw 那条链已自收尾（status=done/current_stage=5）；
+   但复核时（22:51）它**又有一条新链在跑**：`docs\relay.json` status=running / current_stage=2 /
+   max_stages=4 / stages=1(done)；锁 `.relay.lock` 活，holder=`88544396-…`，prev_holder=`e1f4c7ca-…`，
+   stage=1，ttl=1800，心跳 22:51:28。
+4. **该链的 stage-1 notes 复述了我们要修的缺陷**：`CreateSession … returned state=review
+   requiresReview=true … the desktop model-allocation card is awaiting human approval` ——
+   与 B37 根因完全一致（链式推进被 review 门禁卡住）。
+5. **新旧装置兼容性（只读核对）**：新版 `relay-ledger.ps1 -Action status / doctor` 能读现场台账；
+   用**现场自己的** `p-stage-2.json` 对新版台账 `-DryRun` 通过（`LEDGER_DRYRUN verified=true`，exit 0）；
+   新版 `relay-lock.ps1 -Action status` 能读现场锁（state=LIVE）。
+6. **关键不兼容点（决定了本轮不热更）**：新版 `relay-lock.ps1 -Action adopt` 改为
+   「一次性 permit + nonce」握手（无 permit 时 `LOCK_REFUSED reason=permit_required`），
+   而在跑的那一环手里拿的是**旧口径**指令（`relay-lock.ps1 -Action adopt -SessionId <id>`，无 permit/nonce）。
+   现场装置一旦被新版替换，这一环的**交接会被拒**，链会卡死在 stage 3 门口 ——
+   比现在卡在 review 卡片（人工点一下还能继续）更糟。
+
+**裁决**：本轮**不热更 ecclaw 现场装置**，不去打断在跑的链。修复已经在工具本体 + 两端技能根生效；
+ecclaw 要用上修复，须等这条链自然收尾后重新安装为 `-Runtime cc-haha`
+（`install-relay.ps1 -RepoRoot <ecclaw> -Runtime cc-haha -Force`），再起新链。
+（回滚点已备：`%TEMP%\relay-b37-ecclaw-backup\` 内含现场旧装置与台账快照。）
+
+**未验证**：ecclaw 现场重装 + cc-haha 多环真链（人工验收点，要花真 provider 的钱）。
+
+## B38
+
+**背景（用户报告的两处接力链缺陷）**
+
+1. 在 `filemanager` 项目内起链，却另起了新项目 `sigma-file-manager` 里的新会话，而不是留在原项目，并且仍然需要确认执行才会起新会话。
+2. 在 `cc-haha`（`ecclaw`）里起链，可以保持在原项目中，但也还是需要确认执行。
+
+**根因（都已盘上坐实，不是推测）**
+
+- ① MCode 宿主在 `session_create` 上把 `project` 参数**小写化**后再去查项目行。既有行是含大小写的原字符串（`F:\soft\00selfmade\filemanager`），小写化后的键匹配不上 ⇒ 宿主**插入一条新项目行**（实测 `project_id=2801`）⇒ 链被挂到第二个几乎空的侧栏项目，宿主同时弹模型分配/确认卡，等人点一下才开新会话。同一宿主上 `workspace_dir="F:\soft\00selfmade\filemanager"` 则命中既有行（`project_id=7`）。
+- ② `ecclaw` 现场装的是 **mcode 契约**的旧装置（`AGENTS.md` 家规块写着「运行时 = mcode … session_create」）。cc-haha 自己的 `CreateSession` 工具恒返回 `state=review / requiresReview=true`、等人确认 —— 这就是「每环都要人工 review」的来源。
+
+**裁决**：把 B24 的规则翻回来 —— 下一环**只传 `workspace_dir`**（`project_list` 里那一行的 `workspace_dir` 原文，逐字、含大小写），**禁传 `project`**。另加三条工具侧加固：仅大小写不同 ⇒ `WARN host_project_case_differs`（值仍按原文用）；`-AllowHostMismatch` 只允许仓库根的**祖先**目录，否则 `FAIL reason=host_project_not_ancestor` exit 2；台账 seed 增 `host_workspace_dir` + `host_project_field='workspace_dir'`（保留 `host_project` 兼容旧台账）。
+
+### 改动清单（指纹为 2026-11-29 盘上回读）
+
+| 文件 | sha16:字节 | 改了什么 |
+|---|---|---|
+| `tool\templates\start-relay.ps1` | `C6855ACFB4B90D8A:64019` | 宿主项目闸门（case 告警 / 祖先校验）、台账 seed、下一环参数、宿主家规 —— 4 处补丁，spec 见 `reports\b38-patch-start-relay.spec.txt` |
+| `device\start-relay.ps1` | `C6855ACFB4B90D8A:64019` | 与模板逐字一致（镜像，硬不变式） |
+| `tool\templates\AGENT-RELAY.md` | `96347932F64A48DA:42594` | §3 配方、§4 3.3b、§7 家规；补「老台账无 `host_workspace_dir` 时取 `host_project`，同值」 |
+| `protocol\AGENT-RELAY.md` | `96347932F64A48DA:42594` | 与模板逐字一致（镜像，硬不变式） |
+| `tool\templates\ACTIVATION-SPAWN-mcode.md` | `FDBD67B4162A702F:3223` | 下一环只传 `workspace_dir`；明令禁传 `project`（写明后果：宿主会小写化 ⇒ 新插项目行 ⇒ 另起项目 + 要人确认） |
+| `tool\templates\ACTIVATION-PROMPT.md` | `70216265A66EE5B7:3965` | 起环参数同样改成 `workspace_dir=` |
+| `tool\templates\RELAY-ADAPTATION.md` | `86ADF22249D21285:5997` | L12/L92 与新契约对齐 |
+| `tool\SKILL.md` | `EA24D095638D2FA6:34827` | 「项目归属」节（case 逐字命中 / 错配硬停 / 祖先白名单）+「起环参数」节 |
+| `tool\scripts\install-relay.ps1` | `513A31108E30F960:54387` | 新增 `-HostProject`：逐字写 `docs\relay\host-project.txt`；非绝对路径 ⇒ `FAIL reason=host_project_not_absolute` exit 2（**不改 descriptor**，「不含绝对路径」是硬不变式） |
+| `scripts\selftest.ps1` | `8D461F6A80E52FD4:212760` | 反转 B24 旧断言（`prompt_asks_for_the_workspace_dir_argument` / `prompt_never_hands_out_the_project_argument`）+ 新增 case 38 块 |
+
+### 判据（case 38 块 + 反转后的 B24 断言，全部有鉴别力）
+
+```
+b38_case_only_near_miss_warns exit=0                    ← 好样本：仅大小写不同 ⇒ 只 WARN
+b38_case_only_near_miss_uses_the_operator_string        ← 值仍按原文用，不替换成 Resolve-Path
+b38_case_only_near_miss_is_not_a_hard_stop exit=0
+b38_install_exit_zero exit=0
+b38_host_project_not_an_ancestor_hard_fails exit=2      ← 坏样本：非祖先目录 ⇒ 硬停
+b38_host_project_not_an_ancestor_names_the_rule exit=2
+b38_installer_accepts_the_host_project exit=0
+b38_installer_records_the_host_project_verbatim         ← 逐字记录，不小写化
+b38_host_project_exact_launch_exit_zero exit=0
+b38_seed_records_the_workspace_dir_value
+b38_seed_records_the_field_name field=workspace_dir
+b38_prompt_hands_out_the_workspace_dir                  ← prompt 里是 workspace_dir=
+b38_prompt_never_hands_out_the_project_argument         ← prompt 里不出现 project=
+```
+
+**红样本先行**：修复前 prompt 里是 `project=`，B24 的两条断言本来就要求「要 workspace_dir、禁 project」——本轮是**把实现翻回符合断言**，不是新增放宽。
+
+### 已验证 / 推断 / 未验证
+
+**已验证（盘上回读）**
+
+1. 自测：`自测 run3 干净重跑（run1 因并发编辑作废、run2 有 2 条瞬时干扰，留证 §1 有全过程）：`SUITE_END pass=588 fail=0`，进程退出码 `0`（留证 `tool\references\selftest-2026-11-29-b38.md` / `.txt`）`（留证 `tool\references\selftest-2026-11-29-b38.md` / `.txt`）。
+2. 发布：``reports\publish-b38-run1.txt` → `DIRECTION=publish STATUS=OK fail=0 warn=2`；复核 `reports\publish-b38-verify-b38.txt` → `DIRECTION=verify STATUS=OK fail=0 warn=2`（2 条 warn 是 `examples\practilog\docs\relay\` 历史快照漂移，家规 8：只报不修）`；``reports\refresh-manifest-b38.txt` → `REFRESH_MANIFEST verdict=PASS`，`MD_TXT_CR_TOTAL=0``（日志 `reports\refresh-manifest-b38.txt`）。
+3. **ecclaw 现场已重装为 cc-haha 契约**：`install-relay.ps1 -RepoRoot F:\soft\00selfmade\ecclaw -Runtime cc-haha -Force` ⇒ `INSTALL_EXIT=0`、`INSTALL_VERDICT=PASS`、`INSTALL_RUNTIME=cc-haha`；`docs\relay\relay-runtime.json` 回读为 `runtime=cc-haha` / `next_link_mode=cli_driver`，`spawn_rule` 明文写「`CreateSession` … always answers with state "review" … must never be used」，起环改为 `relay-spawn.ps1 -Runtime cc-haha … -Execute -AdoptLock`（无头 Claude 进程，不经人工确认）；`AGENTS.md` 与 `CLAUDE.md` 两个规则文件都已改写（`CLAUDE_MARKERS begin=1 end=1`）。现场旧装置+台账已快照到 `reports\b38-ecclaw-backup\`（回滚点）。
+4. **ecclaw 旧台账不需要人工重置**：闸门 `chain_already_running` 只在 `status=running` **且 `next_session_id` 非空** 时触发；现场 `next_session_id` 为空 ⇒ 用户在 ecclaw 项目内可直接起新链。
+5. 镜像不变式实测为真：`tool\templates\start-relay.ps1` == `device\start-relay.ps1`；`tool\templates\AGENT-RELAY.md` == `protocol\AGENT-RELAY.md`；kit `.ps1` 与留证 `.txt` 均 CR=0。
+6. 事故侧核实：filemanager 的 425 条会话**没有丢**（`project_id=7` 仍在，422 条可见未归档）；重复的侧栏项目行 2801 / 2787 已按用户授权移除，聊天与文件全部保留（`hidden=1`）。
+
+**推断（有依据但未单独取证）**
+
+- 「修复后 MCode 下一环会落在原项目」：依据是同一宿主上 `workspace_dir=原文` 实测命中既有行（落 7）而 `project=` 实测新插行（2801）；prompt 侧已改成只发 `workspace_dir=`。
+- 「cc-haha 不再每环要人确认」：依据是装置契约已从 mcode 换成 cc-haha，链的下一步由 `relay-spawn.ps1` 起无头进程，不经过 `CreateSession`（那条路径恒 `state=review`）。
+
+**未验证**
+
+- **filemanager 现场装置尚未热更**：该链仍在跑（`LOCK_STATE state=LIVE`、`status=running current_stage=5 max_stages=9`），新版锁的 permit+nonce 握手会拒旧链的 adopt（B37 已验证过这个不兼容点），用户已裁决：**等它自然结束后再装，不中断在跑的链**。新装的 MCode 装置要带 `-HostProject "F:\soft\00selfmade\filemanager"`。
+- **cc-haha 多环真链未跑**（要花真 provider 的钱，属人工验收点）。本次只验到「装置契约正确 + 安装通过 + 规则文件正确」。
+- 「MCode 侧确认卡彻底消失」只在本机实测过「`workspace_dir` 原文 → 落既有项目行、无审批等待」，未在用户 UI 上确认卡片形态。
+- 探针会话 `mvs_1cbfa72827234cc095372d1b9019c20b` 已按用户决定归档（`session_update archived=true`，回读 `archived=true`），不再挂在 filemanager 原项目内可见。
+- 发现一处**遗留文字不一致**（本轮未改，避免作废门禁）：`tool\templates\AGENTS-RELAY-BLOCK.md` 第 4 条仍写「拿到 `session_id` 立刻 `relay-lock.ps1 -Action adopt -SessionId <id>`」，而 B25 之后 `-Action adopt` 已要求一次性 permit + nonce（无 permit ⇒ `LOCK_REFUSED reason=permit_required`）。现代流程由 `relay-spawn.ps1` 内部完成交接，规则里那句是冗余旧话；改它要再走一轮 selftest+publish。
+
+### 证据路径
+
+| 用途 | 路径 |
+|---|---|
+| 自测留证正文 | `tool\references\selftest-2026-11-29-b38.md` |
+| 自测原始日志 | `tool\references\selftest-2026-11-29-b38.txt` |
+| 事故调查 | `reports\b38-investigation.md` |
+| 项目行取证 | `reports\b38-audit-projects.mjs` / `.txt`、`reports\b38-verify-p7.mjs` / `.txt` |
+| 现场链状态 | `reports\b38-live-chains.txt` |
+| 补丁 spec / 脚本 | `reports\b38-patch-start-relay.spec.txt` / `reports\b38-patch-start-relay.ps1` |
+| 改动文件指纹 | `reports\b38-fingerprints.txt` |
+| ecclaw 重装日志 | `reports\install-b38-ecclaw.txt` |
+| ecclaw 回滚快照 | `reports\b38-ecclaw-backup\`（清单 `reports\b38-ecclaw-backup-manifest.txt`） |
+
+### 工具坑（本轮新增）
+
+- **自测运行期间不得编辑 `tool\`**：run1 就是在我并发改 `install-relay.ps1` 与 `AGENT-RELAY.md` 时被污染的，两条瞬时 `CASE_FAIL`（`ledger_dryrun_is_non_destructive exit=1`、`unparsed_action_no_guess`）都出自这个窗口；单独复现夹具均正常。最终门禁必须是「不碰 `tool\` 的干净重跑」。
+- 补丁脚本的幂等判断要**先查新文本是否已存在**（B37 同款坑），否则「新文本含旧锚点行」会被重复插入。
+- 仓库里不存在的函数名不要照抄别处：`install-relay.ps1` 没有 `Fail` 函数，写错会直接抛错；本仓库既有写法是 `Write-Host "FAIL reason=..."` + `exit 2`。
+- `WriteAllLines` 在 Windows 上写 CRLF；改 `.ps1` / `.md` / `.txt` 一律用 `[IO.File]::WriteAllText` + 显式 `` `n ``（`MD_TXT_CR_TOTAL` 必须为 0）。
+- `Tee-Object` 独占写日志时，`[IO.File]::ReadAllLines` 会报「被另一进程占用」；共享读要用 `[IO.File]::Open($p,'Open','Read','ReadWrite')` + `StreamReader`。
+
+### 下一段候选
+
+1. filemanager 链自然结束后（用户 2026-11-29 已拍板：不中断在跑的链），装新版 MCode 装置（带 `-HostProject "F:\soft\00selfmade\filemanager"`），并让用户在其中起一条新链验收「留在原项目 + 无确认卡」。
+2. 修 `AGENTS-RELAY-BLOCK.md` 第 4 条的 permit+nonce 旧话（要再走一轮 selftest+publish）。
+3. cc-haha 侧真起一条多环链（人工验收点，要花钱）。
+4. B36~B38 工作树改动的 commit 处置（人工验收点）。
+
+### B38 补记（收口后复核：filemanager 现场链仍在跑，装置热更继续推迟）
+
+LIVE_READING_AT=2026-11-29 11:06:16
+LEDGER status=running current_stage=6/9 next_session_id=mvs_829d9dc737a1468dac058e9250ad7cea updated_at=2026/11/29 10:09:12
+LOCK LOCK_STATE state=LIVE holder=mvs_829d9dc737a1468dac058e9250ad7cea prev_holder=mvs_4dd83acbc5a54e59b8a97cee7aa7ea2c stage=1 age_s=828 ttl_s=1800 path=F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\.relay.lock
+STAGE_IDS 1,2,3,4,5,6
+MANIFEST_LOG_MD_TXT_CR_TOTAL=0 (read from reports\refresh-manifest-b38.txt)
+
+**结论**：filemanager 的接力链**没有结束、仍在推进**（台账 `status=running`、锁 `LIVE`、阶段仍在前进；精确值见上面 LIVE 行，均为脚本盘上回读）。因此「等链自然跑完再装新版 MCode 装置」这条用户裁决**继续有效**；本轮**没有**对 filemanager 做任何安装或热更动作（新版锁的 permit+nonce 握手会拒旧链的 adopt，B37 已验证该不兼容点）。
+
+**本轮额外校正**：本节「已验证/推断/未验证」第 2 条里的 `MD_TXT_CR_TOTAL` 此前是中间态计数（Tee-Object 写出的 CRLF 日志尚未归一化时统计的），已按最终清单日志盘上回读值订正；订正后的取值同时写在上面的 LIVE 行里，可逐字复核。
+
+**人工验收点（均未变）**
+
+1. filemanager 链自然结束后装新版 MCode 装置（带 `-HostProject "F:\soft\00selfmade\filemanager"`），并由用户在该项目内起一条新链，验收「下一环留在原项目 + 不再要人工确认才起新会话」。
+2. cc-haha 多环真链（要花真 provider 的钱）。
+3. `tool\templates\AGENTS-RELAY-BLOCK.md` 第 4 条 permit+nonce 旧话（改它要再走一轮 selftest+publish）。
+4. B36~B38 工作树改动的 commit/push 处置。
+### 本轮新增工具坑（自己踩的，已当场修回）
+
+- **对台账文件做批量正则替换前，必须先取基线逐行比对**。本轮为订正 B38 正文里一个过期的 `MD_TXT_CR_TOTAL` 中间态计数，用了「把全文 19 处 `MD_TXT_CR_TOTAL=\d+` 统一替换」的写法，结果把 B4 轮那处**历史事实 `41`** 也刷成了 `0`，等于篡改旧批次留证。
+  修法：`git show HEAD:HANDOFF.md` 取基线 → 按行号逐条比对 token 取值 → 差异逐处还原（本次只有 1 处真差异：B4 轮 L57 `41`）→ 再比对到 `TOKEN_MISMATCH_VS_HEAD=0` 才收手。**判定「批量替换安全」的唯一依据是逐行 diff，不是肉眼扫一眼。**
+  代价可控的前提：这类替换必须发生在**无未提交改动**的基线上；若基线本身有未提交改动，逐行 diff 的「-」侧就不可信，需要改用快照原文。
+
+### B38 补记2（2026-11-30 复查：sigma-file-manager 节点问题＝部署缺口，工具无回归；任务全部落地）
+
+**背景与范围**：用户报告 MCode 重启后，filemanager 接力起的新会话仍挂在新建项目节点 `sigma-file-manager`、未归并进 `filemanager`，要求复查并核实该节点下子会话的任务是否真的落地在 filemanager 仓库。同轮用户重置范围：本会话只做 agentask-relay 工具本体；其它项目只读取证，不改其代码、不代起链、不代推送。
+
+**盘上证据（本轮直读；汇总留证 `reports\filemanager-node-audit-20261130.txt`）**
+
+- 宿主项目行：id7 `filemanager` workspace_dir=`F:\soft\00selfmade\filemanager`（187 会话）；id2565 `sigma-file-manager` workspace_dir=`F:\soft\00selfmade\filemanager\sigma-file-manager`（8 会话）。宿主按 workspace_dir 字符串精确匹配归类。
+- 已装 kit 是 B38 之前的旧版：`HOST_PROJECT_TXT_EXISTS=False`、已装启动器 `host_project` 标记 0 处、`AllowHostMismatch` 参数 0 处；已装 `docs\relay\next-relay-prompt.txt` 原文仍指示传仓库子目录。对照：当前 `tool\templates\start-relay.ps1` 有 13 处 `host_project` 标记（B38 在工具源码里完好，本轮盘上复核）。
+- 父目录非 git 仓库（`PARENT_TOPLEVEL=fatal: not a git repository`）；仓库本体=`F:/soft/00selfmade/filemanager/sigma-file-manager`。
+- **落地裁决：任务没有白跑。** 末环 `mvs_ac271bcb…` workspaceDir=仓库本体；盘上 @2026-11-30 10:28:19 HEAD=`912afc58`（其下 21b49058 / 13291b1f / d788adf5）、AHEAD=4、PORCELAIN=3；链台账 done/notes=57（01:31:58 收口）、门禁 1866/0/5 全在该仓库盘上。sigma 节点只是按 workspace_dir 归类的 UI 标签，不改变任务执行位置。
+- 机制对照：修复会话 `mvs_1ef61d6a…` workspaceDir=父目录＝注册行原文 ⇒ 命中 id7，证明「传注册行原文即归并」机制有效。
+
+**结论**：重启只重启应用、不更新项目里已装的 kit ⇒ 旧 kit 恒传仓库子目录（≠id7 注册的父目录）⇒ 宿主命中/插入 id2565。根因＝**部署缺口**：B38 修复（host-project.txt＋workspace_dir 传注册行原文＋错配硬停 exit 2＋父目录托管 `-AllowHostMismatch`）早已做好并 publish 到全局 skill，但从未安装进 filemanager。不是当前工具源码回归；本轮未改 `tool\`/`device\`，不触发 selftest/publish/manifest。链已 9/9 自然收口 ⇒ 2026-11-29「等链跑完再热更」的前置条件已满足。
+
+**方向纠偏（勿再提）**：不得把工具改成传 `project=` 参数——B38 三次实测证明 `project=` 被宿主小写化后查不到行 ⇒ 新插行＋确认卡，比 workspace_dir 更糟；tool_search schema 的乐观描述与实测矛盾时以实测为准。
+
+**待批准的安装命令**（写其它项目文件，须用户明确批准；`-RepoRoot` 必须是仓库本体，指父目录会 FAIL not_a_git_repo；参数名已对 `install-relay.ps1` param 块盘上核实）：
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\agentask-relay\tool\scripts\install-relay.ps1" -RepoRoot "F:\soft\00selfmade\filemanager\sigma-file-manager" -Runtime mcode -HostProject "F:\soft\00selfmade\filemanager" -Force
+```
+
+`-HostProject` 值＝id7 注册行原文（逐字含大小写），安装器写入 `docs\relay\host-project.txt` 供启动器回读；`docs\relay.json` 绝不创建/重写（旧台账保留）；`-Force` 才覆盖有差异的装置文件与 managed block。
+
+**验收**：装好后由用户在 filemanager 项目内说「启动接力链」（起环权在项目内，本会话不代起），验「下一环留 id7＋无确认卡」。旧节点 id2565（8 会话）无法跨项目移动，建议保留作留证；改名/移除另需批准。
+
+**仍悬置（人工验收点）**：① 上述安装批准；② 本仓 B36~B38＋本轮留证的未提交变更 commit/push 处置；③ 旧 sigma 节点处置；④ cc-haha 多环真链（花钱）。
+
+### B38 补记3（2026-11-30 安装已执行：PASS；起新链尚余三个前置条件）
+
+用户已批准（原话「批准，装进 filemanager」，2026-11-30 约 13:14）。执行与盘上回读：
+
+- `INSTALL_EXIT=0`、`INSTALL_VERDICT=PASS`；完整日志 `reports\install-b38-filemanager-20261130.txt`。
+- `LEDGER_UNCHANGED=True`：安装前后 `docs\relay.json` sha256 逐字节一致（101119 bytes，安装器报 `LEDGER exists left_untouched`）。
+- `docs\relay\host-project.txt` 已写入，值=`F:\soft\00selfmade\filemanager`（＝id7 注册行原文，逐字含大小写）。
+- 已装启动器 `host_project` 标记=12、`AllowHostMismatch`=6（B38 已生效）；四个装置文件与 `tool\templates\` 同名件哈希一致（`DEVICE_MATCH_*=True`）；`ASCII_CHECK non_ascii=0 bom=False`；AGENTS.md managed block 收编 `begin=1 end=1`（未重复）；`LOCK_FREE`。
+- 激活 prompt 实际落点 `docs\relay\ACTIVATION-PROMPT.txt`（7612B，是 .txt 不是 .md）；安装报告 `docs\relay\install-report.md`。
+
+**起新链的前置条件（本轮盘上回读，缺一不可）**：
+
+1. **旧台账 done/耗尽 ⇒ 闸门拒起链**：安装器 dry-run `exit=3`（`install-dryrun.txt` 留证）；激活 prompt L70 明示 exit 3 ⇒ stop and report, DO NOT start a link；模板启动器 L560 HINT 给出两条出路——归档旧台账，或以更大 `-MaxStages` 起新链。归档＝写 filemanager 文件，**不含在安装批准内，另需用户批准**（移动保存、内容不改，可逆）。
+2. **适配确认包未确认**：`ADAPTATION_STATUS=pending`，WARN `adaptation_defaults_unconfirmed ask_the_user_before_starting_the_chain`，packet=`docs\relay\adaptation-questions.md`；`docs\RELAY-ADAPTATION.md` 第 3/4/5 节目前是默认值，须在 filemanager 激活会话里由用户确认（人工验收点，本会话不代答）。
+3. **计划文档歧义**：WARN `plan_doc_ambiguous candidates=39 fallback=docs\plan-relay.md`；下一条链必须显式给 `-Target` / `-PlanDoc`，不能靠探测。
+4. （信息性，无需动作）WARN `cc_haha_present`：本项目跑在 MCode，`runtime=mcode` 正确。
+
+**验收路径**：归档批准并执行 → 用户在 filemanager 项目内说「启动接力链」（带新任务的 -Target/-PlanDoc，并确认适配包）→ 验「下一环留 id7＋无确认卡」。旧 sigma 节点（8 会话）仍建议保留作留证。
+
+**仍悬置（人工验收点，更新）**：① 旧台账归档批准；② 本仓 B36~B38＋本轮留证的未提交变更 commit/push 处置；③ 旧 sigma 节点处置；④ cc-haha 多环真链（花钱）。
+
+### B38 补记4（2026-11-30 回答用户三问：既有会话无法经公开 API 移回；任务全部生效、零浪费）
+
+**背景**：用户追问「如何让遗留在 sigma-file-manager 节点下的 8 个会话正确回到 filemanager？其中任务是否生效？是否浪费？」。本节给出能力裁决＋盘上证据＋处置选项。
+
+**能力复核（本轮 tool_search 直读 schema：session.manage 全 6 件＋sidebar.project 全 5 件）**：
+
+- `session_update` 参数仅 `session_id/title/archived/model`——无 workspace_dir、无 project。
+- `session_fork` 参数仅 `session/from_message/title`——无目录/项目参数，fork 继承原会话工作目录，只能复制不能搬家。
+- project 工具仅 create/list/rename/remove/archive_sessions——无合并、无移动会话。
+- ⇒ **裁决：既有 8 会话无法经宿主公开 API 归并进 id7**。会话归属按 workspace_dir 与项目注册目录字符串精确匹配（补记2 已实测），该字段创建后不可经公开接口更改。
+- `project_remove` 契约原文「Its chats and files are kept; only the project entry goes away」；`project_list` 存在 `is_default` 桶（不属于任何项目的会话）。**推断（未实测）**：移除 id2565 后 8 会话因精确匹配失败会落入默认「无项目」桶，而非 id7 ⇒ 移除节点达不到「回到 filemanager」的目的，不建议。
+
+**任务生效核实（本轮盘上重读 filemanager 仓库）**：HEAD=`351c7d13`、branch=main、**AHEAD=0**（相对 origin/main，全部已推送）、PORCELAIN_COUNT=17。提交链含：`21b49058`（接力链 9/9 移植成果 b84-b92 全量门禁）、`912afc58`（三缺陷修复）、`149d4353`/`0c904e30`（3.24.3 发版）、`f84d1e39`/`351c7d13`（release 记录补记）。⇒ **链成果＋修复＋发版全部提交并推送，任务完全生效、零浪费**。诚实边界：本地最新 tag 仍 v3.23.0，3.24.3 的 GitHub Release 资产是否已发布本轮未核实（不影响「代码已推送」结论）。
+
+**处置选项（回答已交付；写操作均须用户逐项明确批准，工具契约禁止凭旧卡/推断执行）**：
+
+1. 保留作留证（零风险，纯侧栏显示标签问题）；
+2. `project_rename` 把 id2565 改名（如「filemanager·接力留证」）——归属一目了然、会话不动、可逆，是「回到 filemanager」的最接近安全替代；
+3. `project_archive_sessions` 归档 8 会话（均已完成收口）——活跃列表收起、历史保留；
+4. `project_remove` 移除节点条目——不建议（见上推断）。
+
+**机制保障**：B38 kit 已装（补记3 PASS），未来新链会话将正确归入 id7；起新链仍差三前置（旧台账归档批准＋适配包确认＋显式 -Target/-PlanDoc）。
+
+**仍悬置（人工验收点，不变）**：① 旧台账归档批准；② 本仓 B36~B38＋本轮留证的未提交变更 commit/push 处置；③ 旧 sigma 节点处置（本节四选项待用户选）；④ cc-haha 多环真链（花钱）。
+
+### B38 补记5（2026-11-30 sigma 节点改名已执行并回读核实：悬置③闭合）
+
+- 用户明确批准（原话「把节点改名为filemanager·接力留证」，选项卡点击后逐字送达，2026-11-30 约 13:30）。
+- 执行链：`project_list` 先读，唯一匹配 id=`2565`（sigma-file-manager，workspace_dir=`F:\soft\00selfmade\filemanager\sigma-file-manager`，8 会话）→ `project_rename(project=2565, name="filemanager·接力留证")` 返回 `ok=true` → **独立回读** `project_list` 复核：id2565 名称已为「filemanager·接力留证」、workspace_dir 未变、session_count=8 未变；id7 `filemanager`（187 会话）不受影响。
+- 语义边界：只改侧栏显示名；会话归属、磁盘文件、台账均未动。未来新链仍按 B38 host-project 机制传 id7 注册行原文归入 filemanager，与本节点改名无关。
+- **仍悬置（更新）**：③ 已闭合（改名执行完毕）；余 ① 旧台账归档批准；② 本仓 B36~B38＋留证的未提交变更 commit/push 处置；④ cc-haha 多环真链（花钱）。

@@ -9,7 +9,8 @@ self-advancing chain of sessions where exactly one writer runs at a time, every
 stage has acceptance criteria, and the chain stops on its own the moment a human
 checkpoint is reached.
 
-Works on **MCode**, **Claude Code**, **Codex CLI** and **OpenClaw**.
+Works on **MCode**, **Claude Code**, **Codex CLI**, **OpenClaw** and **cc-haha**
+(Claude Code Haha, the Claude Code desktop client).
 
 ---
 
@@ -44,7 +45,8 @@ Concretely, installing the kit gives the target repository:
 - **Unattended by design, not by luck.** The chain advances only when the previous stage reached its acceptance criteria, wrote its evidence, and appended its result to the ledger. "It stopped" always has a reason in `docs\relay.json`, not a feeling.
 - **Safe to run while you sleep.** Four gates stand between "the model wants to continue" and "the model writes": the atomic lock, the ledger gate, the write-set fingerprint, and CAS on write-back. A stale view cannot silently overwrite a fresher one.
 - **Auditable.** Every stage leaves a ledger entry, a stage document and a lock heartbeat. The evidence is on disk, not in a transcript.
-- **Portable across agent runtimes.** The same kit runs on MCode, Claude Code, Codex CLI and OpenClaw. One command picks the runtime; the house rules and the way the next link starts are adapted for you.
+- **Portable across agent runtimes.** The same kit runs on MCode, Claude Code, Codex CLI, OpenClaw and cc-haha. One command picks the runtime; the house rules and the way the next link starts are adapted for you.
+- **The next link lands in the right project.** The installer can record the host project's registered workspace directory verbatim (`-HostProject` → `docs\relay\host-project.txt`); the launcher reads it back and refuses to start a chain whose next session would land on a different project row. A wrong-project hand-off — the classic way an unattended chain quietly wanders into another repo's session list — is a hard failure, not a surprise.
 - **Zero resident processes.** Nothing runs in the background between turns. The chain lives entirely in files plus the agent session that is currently holding the lock.
 
 ---
@@ -68,10 +70,18 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill>\scripts\install-relay.ps1
   -RepoRoot "<absolute path of the target repo>" `
   -Target "<this round's goal batch>" `
   -Runtime mcode `
+  [-HostProject "<registered workspace_dir of the host project, verbatim>"] `
   [-PlanDoc "<plan document path, repo-relative>"] `
   [-StageTitles "1. scope;2. build;3. verify;4. closeout"] `
   [-MaxStages 6] [-WorkspaceDir "<repo root>"] [-TtlSeconds 1800] [-Force]
 ```
+
+`-HostProject` pins **which registered project the chain belongs to**: copy the
+`workspace_dir` of the host's project row verbatim, including case (on MCode:
+one `project_list` row). The installer stores it in `docs\relay\host-project.txt`;
+the launcher reads it back before starting a link and refuses to land the next
+session on a different project row. The value must be an absolute path
+(`FAIL reason=host_project_not_absolute` otherwise).
 
 Exit codes: `0` installed, `2` invalid parameters or workspace, `5` self-check failed.
 A dry run of the launcher is run at the end; its result is recorded but does not
@@ -87,6 +97,7 @@ change the install exit code.
 | `claude-code` | `AGENTS.md` **and** `CLAUDE.md` | a headless `claude -p` child process | yes |
 | `codex` | `AGENTS.md` | a headless `codex exec` child process | yes |
 | `openclaw` | `AGENTS.md` | the runtime's own `sessions_spawn` tool | no (lock hand-over stays manual) |
+| `cc-haha` | `AGENTS.md` **and** `CLAUDE.md` | a headless `claude -p` child process through the cc-haha CLI (`relay-spawn.ps1 -Runtime cc-haha`) | yes |
 
 An unknown runtime fails loudly (`FAIL reason=runtime_unsupported`, exit `2`) —
 it never silently falls back to the default.
@@ -101,6 +112,17 @@ it never silently falls back to the default.
 > **OpenClaw hard constraint.** OpenClaw injects only the `AGENTS.md` at the root
 > of *its own workspace*. The target repository must be that workspace, or the
 > house-rules block has to be copied there.
+>
+> **cc-haha hard constraint.** cc-haha (Claude Code Haha) is a different host,
+> not a synonym for Claude Code. Its `CreateSession` tool exists only in the
+> main session and always returns `state="review"` — every new session needs a
+> human click, so "keep opening sub-sessions" is a human-centered star, not a
+> chain. The kit therefore forbids `CreateSession` on cc-haha and drives the
+> next link through the headless CLI. The launcher recognizes the host from the
+> process tree and refuses to start a chain under a wrong runtime contract
+> (`reason=host_runtime_mismatch`); installing with `-Runtime mcode` on a machine
+> where cc-haha is detected prints `WARN reason=cc_haha_present`. See protocol
+> §10.8 and `tool\references\claude-project-registry.md`.
 
 Per-runtime deployment guides (prerequisites, activation, how to tell it worked,
 the traps):
@@ -133,7 +155,7 @@ honestly — never retry starting a link.
 | Exit | Meaning | Start a link? |
 |---|---|---|
 | `0` | all gates passed, next prompt generated | yes |
-| `2` | invalid workspace, or the plan document could not be resolved | **no** |
+| `2` | invalid workspace, a failed host-project gate, or the plan document could not be resolved | **no** |
 | `3` | a chain is already running, a stage is `in_progress`, or the ledger is blocked / exhausted | **no** |
 | `4` | the lock is held by another session | **no** |
 
@@ -153,8 +175,10 @@ created just to satisfy chain start.**
 - `docs\relay\relay-spawn.ps1` — spawn driver (CLI runtimes only; dry run by default, `-Execute` to run)
 - `docs\AGENT-RELAY.md`, `docs\RELAY-SOP.md`, `docs\RELAY-ADAPTATION.md` — protocol / procedure / project decisions
 - `docs\relay\ACTIVATION-PROMPT.txt`, `docs\relay\install-report.md` — activation packet / install report
+- `docs\relay\host-project.txt` — the host project's registered workspace directory, verbatim (written when `-HostProject` is given)
+- `docs\relay\relay-runtime.json` — runtime descriptor: the chosen runtime and how the next link starts
 - `docs\plan-relay.md` — a plan document, generated only when no existing plan is found
-- a house-rules block in `AGENTS.md` (and `CLAUDE.md` for `claude-code`), delimited by `<!-- BEGIN RELAY-PORT -->` / `<!-- END RELAY-PORT -->`
+- a house-rules block in `AGENTS.md` (and `CLAUDE.md` for `claude-code` / `cc-haha`), delimited by `<!-- BEGIN RELAY-PORT -->` / `<!-- END RELAY-PORT -->`
 
 **`docs\relay.json` (the ledger) is created by the launcher when the chain
 starts. The installer never writes it.**
@@ -199,6 +223,13 @@ pwsh -NoProfile -File scripts\publish-relay.ps1 -Direction publish   # this repo
 The order is fixed: **selftest → publish → refresh-manifest** (the manifest
 includes itself, so it goes last).
 
+Publishing also reconciles **mirror skill roots** (B36): cc-haha loads skills
+from `~\.claude\skills\agentask-relay`, so `-Direction publish` mirrors the same
+four trees (`SKILL.md`, `scripts\`, `templates\`, `references\`) into every
+detected mirror root and re-verifies each file. `-MirrorRoot` adds roots,
+`-NoMirror` skips mirroring, `RELAY_PORT_MIRROR_ROOTS` presets them;
+`-Direction pull` never touches mirrors.
+
 `examples\practilog\docs\relay\` is a historical evidence snapshot: it only
 reports `SNAPSHOT_DRIFT`, takes no part in the verdict, and **must not** be
 synced for its sake.
@@ -207,15 +238,27 @@ synced for its sake.
 
 ## 7. Status
 
-- The kit is implemented and verified by `scripts\selftest.ps1` — cases 1–16,
-  **135 assertions / 0 failures / `EXIT=0`**. The raw log and its note for each
-  round live in `tool\references\selftest-*.txt` / `.md`.
+- The kit is implemented and verified by `scripts\selftest.ps1` —
+  **588 assertions / 0 failures / `EXIT=0`** (B38 gate, 2026-11-29). The raw log
+  and its note for each round live in `tool\references\selftest-*.txt` / `.md`.
 - Fixed defects worth knowing about: **D1** an uninitialized output variable
   truncated the target `AGENTS.md` to 0 bytes; **D2** dry-run evidence was 0 B;
   **D3** CJK literals inside `.ps1` garbled under Windows PowerShell 5.1 without
   a BOM; **D4** the launcher's `-PlanDoc` default was a project-specific path.
 - The runtime adaptation layer (B9) added `-Runtime`, the spawn driver
   `relay-spawn.ps1`, per-runtime activation packets and protocol §10.
+- Recent hardening rounds (each gated by a full selftest):
+  - **B36** — `publish-relay.ps1` syncs a second skill root (cc-haha's
+    `~\.claude\skills\agentask-relay`) with per-file re-verification (562/0).
+  - **B37** — fifth runtime `cc-haha`: dual house-rule files, CLI-driver next
+    link, `CreateSession` explicitly forbidden, host detection from the process
+    tree (575/0).
+  - **B38** — the host-project gate: `-HostProject` stores the registered
+    `workspace_dir` verbatim; the launcher refuses to land the next link on a
+    different project row (an explicit `-AllowHostMismatch` is accepted only
+    when the recorded host path is an ancestor of the repo root); the ledger
+    seed records `host_workspace_dir` and `host_project_field='workspace_dir'`
+    (588/0).
 - Not done: dogfooding the kit in this repository itself; a macOS/Linux
   execution audit (those paths are inferred, not executed); a model pre-flight
   check before starting a link. See the backlog in `HANDOFF.md`.
@@ -229,10 +272,12 @@ synced for its sake.
 | | Role | When to change |
 |---|---|---|
 | `tool\` (this repository) | working surface / source of truth / evolution spot | when changing the tool |
-| `<MCode data dir>\skills\agentask-relay\` | the copy sessions actually load | after a change here passes the selftest, **sync it over** |
+| `<MCode data dir>\skills\agentask-relay\` | the copy MCode sessions actually load | after a change here passes the selftest, **sync it over** |
+| `~\.claude\skills\agentask-relay\` (mirror, when present) | the copy cc-haha loads | mirrored automatically by `-Direction publish` (B36) |
 
 Sync with `scripts\publish-relay.ps1 -Direction publish`, which covers
-`SKILL.md`, `scripts\`, `templates\`, `references\` and re-verifies every file.
+`SKILL.md`, `scripts\`, `templates\`, `references\` and re-verifies every file —
+in the primary root and, unless `-NoMirror`, in every detected mirror root.
 After editing a device template, `device\` must be kept byte-identical
 (`Copy-Item tool\templates\<f> device\<f> -Force`); otherwise
 `publish-relay.ps1` fails the hard invariant outright.

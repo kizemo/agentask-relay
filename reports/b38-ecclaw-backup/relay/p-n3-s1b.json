@@ -1,0 +1,17 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "artifact": "docs\\relay\\stage-1-c3-inventory.md",
+    "product_code_changed": false,
+    "gate": "pnpm typecheck=0 pnpm build=0; L1 not run (contract unchanged, baseline run183 3076/0/3 reused)",
+    "evidence": "dabi chunk mermaid-GHXKKRXX-BVo0TXde.js (1230842 B): vh @1173302, condition @1173559 len 87, ul @1173648 len 64, group member-count map @1149614 len 123, T vertical flag @1144362 len 56; ecclaw Workbench.tsx:1441 onTabPointerDown has no group branch"
+  },
+  "bump_current_stage": true,
+  "sessions_append": ["e1f4c7ca-0d43-41a2-a32f-699e52be71d4"],
+  "notes_append": [
+    "stage1 c3 done: dabi member-entry source re-probed with fresh offsets (chunk unchanged since 2026-11-17 snapshot); T = browserTabPosition==='vertical' so !T = horizontal only; ($i.get(groupId)??0) = member count map so <=1 = exactly one member (the dragged tab itself).",
+    "stage1 c3 scope ruling: new pure function singleMemberGroupId(tabs, assignment, tabId) in src/lib/tab-groups.ts; Workbench.onTabPointerDown branches to the existing groupDragRef channel (never sets dragRef), pinned tabs excluded, vertical excluded; stage2 write set = src/lib/tab-groups.ts + src/views/Workbench.tsx + tools/suites/phase95-e2e.cjs.",
+    "stage1 c3 deviation note: docs/relay/next-relay-prompt.txt was rewritten for the next link (relay protocol step 3.3); it is a tracked relay scratch file, patch files p-*.json stay uncommitted."
+  ],
+  "ledger_docs_append": ["docs\\relay\\stage-1-c3-inventory.md"]
+}

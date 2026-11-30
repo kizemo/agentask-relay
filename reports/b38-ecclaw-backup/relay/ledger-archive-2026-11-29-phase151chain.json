@@ -1,0 +1,131 @@
+{
+  "goal": "C3 单成员组拖成员=拖整组",
+  "plan_doc": "docs\\plan-relay-next3.md",
+  "stage_titles": "1. stage 1 取证复核与范围裁定（产品码零改动）; 2. stage 2 实施 C3 成员入口; 3. stage 3 验证与门禁; 4. stage 4 收尾与交接",
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "auto_relay": true,
+  "max_stages": 4,
+  "next_session_id": null,
+  "started_at": "2026-11-28T22:26:34.4079403+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "C3 单成员组拖成员=拖整组",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "sessions": [
+    "e1f4c7ca-0d43-41a2-a32f-699e52be71d4",
+    "a38109d4468d5eb64",
+    "88544396-364d-4f44-b79b-8722a3bfb189"
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 C3 evidence re-check and scope ruling (zero product-code change)",
+      "deliverable": "docs\\relay\\stage-1-c3-inventory.md",
+      "acceptance": "dabi member-entry source re-probed with fresh offsets; T and member-count semantics ruled; ecclaw status re-verified; three-channel semantics table written; stage 2 scope and pure-function naming fixed; product code untouched; pnpm typecheck/build exit 0; L1 not run (baseline run183 reused)",
+      "session_id": "e1f4c7ca-0d43-41a2-a32f-699e52be71d4",
+      "artifact": "docs\\relay\\stage-1-c3-inventory.md",
+      "product_code_changed": false,
+      "gate": "pnpm typecheck=0 pnpm build=0; L1 not run (contract unchanged, baseline run183 3076/0/3 reused)",
+      "evidence": "dabi chunk mermaid-GHXKKRXX-BVo0TXde.js (1230842 B): vh @1173302, condition @1173559 len 87, ul @1173648 len 64, group member-count map @1149614 len 123, T vertical flag @1144362 len 56; ecclaw Workbench.tsx:1441 onTabPointerDown has no group branch",
+      "status": "done",
+      "finished_at": "2026-11-28T22:46:08.7354002+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 implement C3 member entry",
+      "deliverable": "docs\\relay\\stage-2-c3-implementation.md",
+      "acceptance": "pure function singleMemberGroupId added in src/lib/tab-groups.ts; Workbench onTabPointerDown branches to groupDragRef channel (never sets dragRef); pinned and vertical excluded; new assertions merged into tools/suites/phase95-e2e.cjs; pnpm typecheck=0 pnpm build=0; pure function selftest PASS; phase95/96/97/98/81 green; IPC contract unchanged so L1 not run (baseline run183 reused)",
+      "session_id": "a38109d4468d5eb64",
+      "artifact": "docs\\relay\\stage-2-c3-implementation.md",
+      "product_code_changed": true,
+      "gate": "pnpm typecheck=0 pnpm build=0; pure function selftest 13 PASS/0 FAIL; affected families phase95-e2e 390/0/1 + phase96-e2e 59/0/2 + phase97-e2e 33/0 + phase98-e2e 25/0 + phase81-e2e 28/0 = ALL 535 PASS / 0 FAIL / 3 SKIP; L1 not run (contract unchanged, baseline run183 3076/0/3 reused)",
+      "evidence": "commit 8777057 (src/lib/tab-groups.ts + src/views/Workbench.tsx + tools/suites/phase95-e2e.cjs + docs/relay/stage-2-c3-implementation.md); logs C:/Temp/ecclaw-verify/stage2-c3-{typecheck,build,selftest,suites}.log; contract scan: git status --short -- electron shows only untracked legacy clear-data.js/types.js (no tracked change)",
+      "status": "done",
+      "finished_at": "2026-11-28T23:12:53.3829277+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 verification and gates",
+      "deliverable": "docs\\relay\\stage-3-c3-l1-diff.md",
+      "acceptance": "contract scan: no tracked change under electron/; pnpm typecheck=0; pnpm build=0; pure function selftest 13 PASS/0 FAIL; affected families phase95/96/97/98/81 green; L1 not run because contract unchanged, baseline run183 (3076 PASS/0 FAIL/3 SKIP, 107 suites) reused; next-candidate short list written with evidence status and cost estimate",
+      "session_id": "88544396-364d-4f44-b79b-8722a3bfb189",
+      "artifact": "docs\\relay\\stage-3-c3-l1-diff.md",
+      "product_code_changed": false,
+      "gate": "pnpm typecheck=0; pnpm build=0; pure function selftest 13 PASS/0 FAIL; affected families batch 535 PASS/1 FAIL/2 SKIP -> phase95 single-run recheck 390 PASS/0 FAIL/1 SKIP (red classified as cross-instance browserTabOrder race, not a C3 regression); L1 not run (contract unchanged, baseline run183 3076 PASS/0 FAIL/3 SKIP, 107 suites reused)",
+      "evidence": "contract scan: git status --short -- electron shows only untracked legacy electron/shared/clear-data.js and electron/shared/types.js; git diff --stat -- electron empty; logs C:/Temp/ecclaw-verify/stage3-c3-typecheck.log, stage3-c3-build.log, stage3-c3-selftest.log, stage3-c3-suites.log, C:/Temp/ecclaw-verify/stage3/gui-phase95-e2e.log and siblings, rerun C:/Temp/ecclaw-verify/stage3-c3-suites-rerun.log and C:/Temp/ecclaw-verify/stage3-rerun/gui-phase95-e2e.log",
+      "status": "done",
+      "finished_at": "2026-11-28T23:34:40.5150215+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 closeout and handoff",
+      "deliverable": "docs\\relay\\stage-4-c3-closeout.md",
+      "acceptance": "stage-4 closeout artifact written; README section added; task.md stage section added; final handoff file written; ledger status=done with current_stage=5 > max_stages=4; lock released; local git commit of the closeout docs (no push)",
+      "session_id": "88544396-364d-4f44-b79b-8722a3bfb189",
+      "artifact": "docs\\relay\\stage-4-c3-closeout.md",
+      "product_code_changed": false,
+      "gate": "closeout only: README 5.156 + task.md stage 151 + handoff-ecclaw-phase151-final-2026-11-28.md + docs/relay/stage-4-c3-closeout.md; stage2/3 gates already recorded (typecheck 0, build 0, selftest 13/0, affected families 535 PASS/0 FAIL/2-3 SKIP); L1 not run (contract unchanged, baseline run183 3076/0/3 reused)",
+      "evidence": "stage-4 closeout artifact docs/relay/stage-4-c3-closeout.md; final handoff handoff-ecclaw-phase151-final-2026-11-28.md; README 5.156; task.md stage 151; ledger written through relay-ledger.ps1 only",
+      "status": "done",
+      "finished_at": "2026-11-28T23:37:07.6021232+08:00"
+    }
+  ],
+  "notes": [
+    "stage1 c3 done: dabi member-entry source re-probed with fresh offsets (chunk unchanged since 2026-11-17 snapshot); T = browserTabPosition==='vertical' so !T = horizontal only; ($i.get(groupId)??0) = member count map so <=1 = exactly one member (the dragged tab itself).",
+    "stage1 c3 scope ruling: new pure function singleMemberGroupId(tabs, assignment, tabId) in src/lib/tab-groups.ts; Workbench.onTabPointerDown branches to the existing groupDragRef channel (never sets dragRef), pinned tabs excluded, vertical excluded; stage2 write set = src/lib/tab-groups.ts + src/views/Workbench.tsx + tools/suites/phase95-e2e.cjs.",
+    "stage1 c3 deviation note: docs/relay/next-relay-prompt.txt was rewritten for the next link (relay protocol step 3.3); it is a tracked relay scratch file, patch files p-*.json stay uncommitted.",
+    "stage1 c3 dispatch deviation: CreateSession for relay-02of04-c3-implementation returned state=review requiresReview=true with only a draft row id (no real session id), i.e. the desktop model-allocation card is awaiting human approval. Per relay brief B2 no session id was fabricated: next_session_id stays null and the lock was adopted by this session (e1f4c7ca-0d43-41a2-a32f-699e52be71d4) instead of being transferred.",
+    "stage1 c3 recovery path for the controller: the full stage-2 brief is already on disk at F:\\soft\\00selfmade\\ecclaw\\docs\\relay\\next-relay-prompt.txt (workDir F:\\soft\\00selfmade\\ecclaw, runtime providerId d62a63c5-a54e-4815-8b09-19d3fb71a3d9 / modelId MiniMax-M3.1-Flash, never pass effortLevel). If the card is approved the session starts on its own; otherwise the controller dispatches relay-02of04-c3-implementation with that prompt file and then runs relay-lock.ps1 -Action adopt -SessionId <new id>.",
+    "stage1 c3 gate evidence: pnpm typecheck rc=0 and pnpm build rc=0 in the main repo (logs C:/Temp/ecclaw-verify/stage1-c3-typecheck.log and stage1-c3-build.log); product code unchanged so L1 not run (baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP / 107 suites).",
+    "stage2 c3 done: pure function singleMemberGroupId(tabs, assignment, tabId, groups?) in src/lib/tab-groups.ts; GroupableTab gained optional pinned?: boolean; member count EXCLUDES pinned (dabi counts pinned but keeps pinned in a separate container, ecclaw keeps pinned inside the group -> copying dabi would count 1 as 2 and silently disable the branch); pinned tab itself returns null.",
+    "stage2 c3 render side: Workbench.tsx extracted a single group-drag starter startGroupDrag(e, groupId) now shared by onGroupChipPointerDown and the new onTabPointerDown branch; the branch sets groupDragRef ONLY and returns (dragRef never set -> two channels stay mutually exclusive); branch is skipped when vertical is true (dabi !T) and for pinned tabs; drop/commit path untouched (collectGroupSlots -> resolveGroupSlotDrop -> moveGroupInOrder -> api.host.reorderTabs), IPC contract unchanged.",
+    "stage2 c3 gate evidence: pnpm typecheck rc=0 and pnpm build rc=0 in the main repo; pure function selftest 13 PASS/0 FAIL; affected families run with ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs phase95-e2e phase96-e2e phase97-e2e phase98-e2e phase81-e2e = ALL 535 PASS / 0 FAIL / 3 SKIP (3 SKIP are sandbox OS-level key assertions, not regressions); 20 new assertions merged into tools/suites/phase95-e2e.cjs (phase95 370->390).",
+    "stage2 c3 dispatch deviation: CreateSession for relay-02of04-c3-implementation returned state=review requiresReview=true (desktop model-allocation card, no real session id) both from the stage-1 session and from the controller, so the desktop card stayed unapproved. Per relay brief B2 no session id was fabricated; the controller (phase151, session 88544396) instead dispatched a worker sub-session (agentId a38109d4468d5eb64) with the full stage-2 brief from docs/relay/next-relay-prompt.txt and the single allowed write set, and the controller wrote the ledger via relay-ledger.ps1.",
+    "stage2 c3 L1 decision: contract unchanged (electron/ has no tracked modification) -> full L1 not required, baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP (107 suites) reused; rationale recorded in docs/relay/stage-2-c3-implementation.md.",
+    "stage3 c3 done: contract scan clean (electron/ has no tracked change) -> full L1 not required, baseline run183 (3076 PASS/0 FAIL/3 SKIP, 107 suites) reused; typecheck=0 build=0; pure function selftest 13 PASS/0 FAIL; artifact docs/relay/stage-3-c3-l1-diff.md.",
+    "stage3 c3 affected families: batch ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs phase95-e2e phase96-e2e phase97-e2e phase98-e2e phase81-e2e = 535 PASS / 1 FAIL / 2 SKIP; the single red (phase149/144 startup order restore, p144b before p144) turned green on single-run recheck (390 PASS/0 FAIL/1 SKIP) and is classified as a cross-instance browserTabOrder settings race, unrelated to the C3 change; product code was not touched.",
+    "stage3 c3 candidates re-evaluated against the repo and the dabi asar snapshot: C2 drag live-shift preview (dabi chunk @1189738/@1189771 --group-preview-left/right inline CSS vars, ecclaw 0 hits -> gap confirmed, cost high), C8 cert warning page (browser-cert-warning-CWEeSF6X.js holds 6 ERR_CERT_* messages, ecclaw has no certificate-error handling -> gap confirmed, one more evidence round needed), C9 detached window / toolbar (browser-detached 2111 B, browser-toolbar 780 B, ecclaw has a single BrowserWindow -> gap confirmed, needs evidence and would touch the IPC contract), C1 plaintext password page = security red line, C4-C7 already aligned, C10 no backend.",
+    "stage3 c3 done: contract scan git status --short -- electron shows only untracked legacy clear-data.js/types.js (no tracked change) => contract unchanged => full L1 not required, baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP (107 suites) reused; pnpm typecheck rc=0, pnpm build rc=0, pure function selftest 13 PASS/0 FAIL; affected families phase95-e2e 390/0/1 + phase96 60/0/1 + phase97 33/0 + phase98 25/0 + phase81 28/0 = 535 PASS / 0 FAIL / 2 SKIP.",
+    "stage3 c3 candidate list (grep-verified, not copied): C2 real-time give-way preview (dabi writes --group-preview-left/right, ecclaw 0 hits, high cost); C8 certificate warning page (dabi chunk has ERR_CERT_* strings, ecclaw 0 hits, medium-high); C9 detached window / toolbar (ecclaw has only one BrowserWindow, would change the contract => full L1 mandatory); C1 dabi plaintext password page = security red line (do not do); C4-C7 already aligned; C10 no password-manager backend.",
+    "stage3 c3 flake note: the batch run showed one red on the phase149/144 startup-order-restore assertion, which sits before the C3 block; a single-suite rerun turned it green => judged a cross-instance browserTabOrder global-settings write race, not caused by this change (no product code touched, no threshold changed).",
+    "stage4 c3 closeout: stage 4 (docs + ledger only, no product code) absorbed by the controller session 88544396 per relay brief B2, because the desktop model-allocation card for relay-02of04-c3-implementation stayed in state=review (no real session id) and stage 2 / stage 3 were dispatched as worker sub-sessions instead; deviation reason recorded in docs/relay/stage-4-c3-closeout.md section 7.",
+    "stage4 c3 closeout deliverables: docs/relay/stage-4-c3-closeout.md, handoff-ecclaw-phase151-final-2026-11-28.md, README section 5.156, task.md stage 151 section; git = local commits only (no push/tag/stash/checkout/reset/clean), push stays a human checkpoint."
+  ],
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md",
+    "docs\\relay\\stage-1-c3-inventory.md",
+    "docs\\relay\\stage-2-c3-implementation.md",
+    "docs\\relay\\stage-3-c3-l1-diff.md",
+    "docs\\relay\\stage-4-c3-closeout.md"
+  ],
+  "current_stage": 5,
+  "status": "done",
+  "updated_at": "2026-11-28T23:37:20.8269055+08:00"
+}

@@ -1,0 +1,138 @@
+NOW=2026-11-29 22:59:35
+STATUS=running CURRENT=9 NEXT=[mvs_ac271bcb3a1f49c39316356936101f23] UPDATED=11/29/2026 22:15:50 NOTES=54 STAGES=9
+STAGE id=1 status=done finished_at=11/29/2026 00:10:11
+STAGE id=2 status=done finished_at=11/29/2026 00:46:15
+STAGE id=3 status=done finished_at=11/29/2026 01:02:09
+STAGE id=4 status=done finished_at=11/29/2026 08:54:20
+STAGE id=5 status=done finished_at=11/29/2026 10:07:52
+STAGE id=6 status=done finished_at=11/29/2026 11:14:42
+STAGE id=7 status=done finished_at=11/29/2026 12:26:14
+STAGE id=8 status=done finished_at=11/29/2026 21:37:03
+STAGE id=9 status=pending 
+LOCK MTIME=22:55:56 BYTES=394
+LOCK_CONTENT={
+  "holder": "mvs_ac271bcb3a1f49c39316356936101f23",
+  "prev_holder": "mvs_7ba372deed584b26b368d0318314bc0a",
+  "stage": 8,
+  "title": "relay-08of09-batch91-upstream-579-650-653",
+  "acquired_at": "2026-11-29T13:30:31.3227202+08:00",
+  "heartbeat_at": "2026-11-29T22:55:56.7735651+08:00",
+  "ttl_seconds": 1800,
+  "repo_root": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager"
+}
+NEW_B92=55
+22:30:00       22271  upstream\custom.rs
+22:30:00        4468  upstream\mod-post.rs
+22:30:00        1906  upstream\types-post.rs
+22:30:00       19468  upstream\windows-post.rs
+22:30:01       12474  upstream\linux-post.rs
+22:30:01        4145  upstream\macos-post.rs
+22:30:01        8205  upstream\default-terminal.ts
+22:30:01        7964  upstream\default-terminal.test.ts
+22:30:01       11087  upstream\default-terminal.vue
+22:30:01        1909  upstream\admin-hint.vue
+22:30:01        6520  upstream\submenu-final.vue
+22:30:01        7735  upstream\terminals-post.ts
+22:30:01       17958  upstream\settings-post.ts
+22:30:02       21590  upstream\storage-post.ts
+22:30:02       11231  upstream\types-user-settings-post.ts
+22:30:02       16049  upstream\storage-test-post.ts
+22:30:02       54716  upstream\navigator-post.vue
+22:30:02       68695  578-i18n-all.diff
+22:30:02       11401  34ca-i18n-all.diff
+22:33:15        3926  worker\pre-mod.rs
+22:33:15         764  worker\pre-types.rs
+22:33:15       19558  worker\pre-windows.rs
+22:33:15       12564  worker\pre-linux.rs
+22:33:15        4318  worker\pre-macos.rs
+22:33:16           0  worker\pre-custom.rs
+22:33:23       13966  worker\pre-storage-test.ts
+22:33:23       26446  worker\pre-lib.rs
+22:33:24       17600  worker\pre-settings.ts
+22:33:24       21469  worker\pre-storage.ts
+22:33:24       54814  worker\pre-navigator.vue
+22:33:24        2304  worker\pre-terminals.ts
+22:33:24        4693  worker\pre-submenu.vue
+22:33:25       10983  worker\pre-types-user-settings.ts
+22:33:55         834  build-b92.cmd
+22:34:04         754  fixture\make-fixture.cjs
+22:34:09          42  fixture\meta & ( ) ; ! % ^ dir\marker.txt
+22:34:09          39  fixture\percent%cd~name dir\marker.txt
+22:34:09          35  fixture\plain space dir\marker.txt
+22:37:01       58481  worker\pre-en.json
+22:39:13        5676  worker\merge-i18n.cjs
+22:40:04         827  worker\reset-i18n.cjs
+22:40:31        1508  worker\check-i18n.cjs
+22:40:40         444  worker\cargo-test.cmd
+22:42:56       10317  worker\cargo-test.log
+22:43:50         654  worker\probe-where.cmd
+22:44:05        9659  worker\one-test.log
+22:45:26        2844  worker\upstream-process_runner.rs
+22:47:32         771  worker\direct-binary-test.log
+22:47:39        1684  worker\probe-i18n-drift.cjs
+22:47:59       96612  worker\head-en.json
+22:48:13        1638  worker\probe-missing-i18n.cjs
+22:49:36       61934  worker\src-4207-en.json
+22:50:16        4966  worker\restore-missing-i18n.cjs
+22:50:50          55  worker\ts-check.log
+22:53:40       11981  worker\report.md
+NEW_DOCSRELAY=2
+22:33:31       17601  stage-9-inventory.md
+22:55:56         394  .relay.lock
+INV9 MTIME=22:33:31 BYTES=17601
+PORCELAIN=227
+HEAD=d788adf5
+CPU_LOAD=56
+CPU_PERCORE=52
+--- repo tracked-file mtime newest (impl signal) ---
+SRC 22:30:00     22271  src-tauri\src\terminal\custom.rs
+SRC 22:30:00      4468  src-tauri\src\terminal\mod.rs
+SRC 22:30:00      1906  src-tauri\src\terminal\types.rs
+SRC 22:30:00     19468  src-tauri\src\terminal\windows.rs
+SRC 22:30:01     12474  src-tauri\src\terminal\linux.rs
+SRC 22:30:01      4145  src-tauri\src\terminal\macos.rs
+SRC 22:30:01      8205  src\utils\default-terminal.ts
+SRC 22:30:01      7964  src\utils\__tests__\default-terminal.test.ts
+SRC 22:30:01     11087  src\modules\settings\ui\categories\general\default-terminal.vue
+SRC 22:30:01      1909  src\modules\navigator\components\file-browser\file-browser-terminal-admin-hint.vue
+SRC 22:30:01      6520  src\modules\navigator\components\file-browser\file-browser-terminal-submenu.vue
+SRC 22:30:01      7735  src\stores\runtime\terminals.ts
+SRC 22:34:04     43158  src-tauri\src\lib.rs
+SRC 22:34:46     14695  src\types\user-settings.ts
+SRC 22:35:14     33605  src\stores\storage\user-settings.ts
+SRC 22:36:26     20853  src\stores\runtime\settings.ts
+SRC 22:36:50     85215  src\modules\navigator\pages\navigator.vue
+SRC 22:42:02     22079  src\stores\storage\__tests__\user-settings.test.ts
+SRC 22:50:33     97290  src\localization\messages\ch.json
+SRC 22:50:34    107887  src\localization\messages\de.json
+SRC 22:50:34     99658  src\localization\messages\en.json
+SRC 22:50:34    107870  src\localization\messages\es.json
+SRC 22:50:34    124988  src\localization\messages\fa.json
+SRC 22:50:35    109905  src\localization\messages\fr.json
+SRC 22:50:35    116390  src\localization\messages\he.json
+SRC 22:50:35    156122  src\localization\messages\hi.json
+SRC 22:50:35    133453  src\localization\messages\hy.json
+SRC 22:50:35    106673  src\localization\messages\it.json
+SRC 22:50:36    118202  src\localization\messages\ja.json
+SRC 22:50:36    106714  src\localization\messages\pt.json
+SRC 22:50:36    135839  src\localization\messages\ru.json
+SRC 22:50:36    103506  src\localization\messages\sl.json
+SRC 22:50:36    104900  src\localization\messages\tr.json
+SRC 22:50:36    120856  src\localization\messages\ur.json
+SRC 22:50:37    113514  src\localization\messages\vi.json
+--- build/test residue ---
+CARGO_PROCS=0
+
+== 22:59 MONITOR UPDATE: stage9 implemented, now in self-gate (i18n drift probe) phase ==
+LEDGER: STATUS=running CURRENT=9 NEXT=[mvs_ac271bcb3a1f49c39316356936101f23] UPDATED=22:15:50 NOTES=54 (no commit yet - normal, ledger commits at stage close)
+STAGES: 1..8 done, stage9 pending (no finished_at yet)
+LOCK: holder=mvs_ac271bcb3a1f49c39316356936101f23 heartbeat=22:55:56 ttl=1800 => ~23:25:56; prev_holder=controller; stage/title label still 8 (adopt keeps old label, expected)
+CPU_LOAD=56 (per-core 52) - stage9 build/gate work in progress; CARGO_PROCS=0 at sample instant
+PORCELAIN=227 (was 213 at 22:29, +14 stage9 files); HEAD=d788adf5 UNCHANGED (correct)
+INV9 NOW EXISTS: docs\relay\stage-9-inventory.md 17601 B mtime=22:33:31
+NEW_B92=55 files since 22:29 (design + impl + gates)
+IMPL LANDED (src mtimes): backend src-tauri\src\terminal\{custom.rs 22271, mod.rs 4468, types.rs 1906, windows.rs 19468, linux.rs 12474, macos.rs 4145} + lib.rs 43158 @22:30-22:34; frontend src\utils\default-terminal.ts 8205 + __tests__\default-terminal.test.ts 7964 + settings general\default-terminal.vue 11087 + file-browser-terminal-admin-hint.vue 1909 + file-browser-terminal-submenu.vue 6520 + stores\runtime\terminals.ts 7735 @22:30-22:36; user-settings.ts 33605 + types\user-settings.ts 14695 + settings.ts 20853 + navigator.vue 85215 @22:34-22:37; user-settings.test.ts 22079 @22:42; 16 locale files (ch/de/en/es/fa/fr/he/hi/hy/it/ja/pt/ru/sl/tr/ur/vi) @22:50:33-22:50:37 => upstream #578 default-terminal + #34ca059c single submenu + admin hint are PORTED
+LIVENESS session_messages limit3: last ts=1795964350703 (~22:59:11, compaction marker), prior 1795964267130 (~22:57:47), 1795964261163 (~22:57:41); source=turn_task_delivery (event-driven). Content: working on gate probe i18n drift - probe-i18n-drift only compares CURRENT vs HEAD (not BASE), so ONLY_HEAD=0/CHANGED=0 proves current==HEAD+41 keys but NOT that BASE drift was fully restored; looking for a BASE-era locale snapshot; inventory section6 gate spec confirmed. => ALIVE and self-checking rigorously, exactly the expected pattern.
+VERDICT: stage9 healthy and materially advanced (implementation landed 22:30-22:50, inventory written 22:33, now self-gating). No intervention needed, nothing stalled.
+NOTE: stage9 threat-model requirement stands - introducing a command execution surface requires AFM-side input validation + escaping, not a verbatim upstream copy. Verify in the final verdict that the port added validation/escaping.
+NEXT: reminder ~1800s (~23:30) to re-check; expect stage9 to reach tauri:build packaging + real-machine acceptance, then ledger stage_done 9 + set_status=done (chain terminates, no stage10, HEAD must stay d788adf5).

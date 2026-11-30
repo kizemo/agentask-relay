@@ -1,0 +1,46 @@
+FILEMANAGER 节点归属复查（2026-11-30，agentask-relay 会话 mvs_966a20bac3e148bdb03594e4ec7e713e）
+范围裁决：本会话只修 agentask-relay 工具；对 filemanager 仅只读取证，不改其代码、不代推送。
+
+[1] 宿主项目行直读（project_list，本轮）
+id7    name=filemanager         workspace_dir=F:\soft\00selfmade\filemanager                     session_count=187 pinned=true
+id2565 name=sigma-file-manager  workspace_dir=F:\soft\00selfmade\filemanager\sigma-file-manager  session_count=8   pinned=false
+id2344 name=agentask-relay      workspace_dir=F:\soft\00selfmade\agentask-relay                  session_count=28
+
+[2] filemanager 已装 kit 审计（只读）
+PARENT_TOPLEVEL=fatal: not a git repository (or any of the parent directories): .git
+REPO_TOPLEVEL=F:/soft/00selfmade/filemanager/sigma-file-manager
+HOST_PROJECT_TXT_EXISTS=False
+INSTALLED_LAUNCHER_EXISTS=True
+B38_HOST_PROJECT_MARKERS=0
+ALLOW_MISMATCH_PARAM=0
+NEXT_PROMPT_EXISTS=True
+NP_LINE=  workspace_dir ("F:\soft\00selfmade\filemanager\sigma-file-manager", backslashes), model
+判定：已装 kit 为 B38 之前的旧版；其起环 prompt 恒传仓库子目录，与注册行 id7（父目录）逐字不等。
+
+[3] 会话元数据（本轮 session_get 直读）
+末环 mvs_ac271bcb3a1f49c39316356936101f23 workspaceDir=F:\soft\00selfmade\filemanager\sigma-file-manager createdBy=mvs_7ba372deed584b26b368d0318314bc0a idle
+修复会话 mvs_1ef61d6a2975467fb2c9673278377d02 workspaceDir=F:\soft\00selfmade\filemanager started（传注册行原文 ⇒ 命中 id7）
+worker mvs_44e9cdc0a075442abf186e3fa832c8c8 workspaceDir=F:\soft\00selfmade\filemanager parent=mvs_1ef61d6a aborted
+
+[4] 落地核查（盘上 @2026-11-30 10:28:19）
+HEAD=912afc58 fix(user-reported-3-bugs)；其下 21b49058 / 13291b1f / d788adf5；AHEAD=4；PORCELAIN=3
+链台账 docs\relay.json status=done notes=57（01:31:58 收口）；门禁产物 .superpowers\sdd\test-lib-offline.log 末行 test result: ok. 1866 passed; 0 failed; 5 ignored
+判定：链环工作目录就是 filemanager 仓库本体，全部提交/台账/门禁产物落在该仓库盘上 ⇒ 任务没有白跑。
+sigma-file-manager 只是宿主按 workspace_dir 字符串归类的 UI 节点，不改变任务执行位置。
+
+[5] 工具侧现状（源码直读）
+tool\SKILL.md B38 节：只传 workspace_dir=注册行原文、禁传 project（宿主小写化后查行 ⇒ 新插行 + 要确认）；
+值来源 -ExpectedHostProject > docs\relay\host-project.txt > 缺省仓库根；错配硬停 exit 2；
+-AllowHostMismatch 且期望目录是仓库根祖先 ⇒ mode=parent，prompt 全绝对路径 + git -C。
+tool\templates\ACTIVATION-PROMPT.md L61-64：父目录托管时指示追加 -AllowHostMismatch。
+tool\scripts\install-relay.ps1 L26 / L1061-1065：docs\relay.json 绝不创建/重写（-Force 升级也保留旧台账）。
+B38 已 selftest 588/0 并 publish 到全局 skill；filemanager 从未安装（2026-11-29 用户裁决：链在跑不热更，等自然结束）。
+链已于 2026-11-30 01:31:58 自然收口 ⇒ 安装前置条件已满足，安装本身待用户批准（写其它项目文件）。
+
+[6] 结论
+重启后仍复现的根因 = 修复未部署（filemanager 仍是旧 kit），不是当前工具源码的回归。本轮未改 tool\ / device\。
+订正后的安装命令（旧草稿 -RepoRoot 指父目录会 FAIL not_a_git_repo，父目录已证实非 git 仓库）：
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\agentask-relay\tool\scripts\install-relay.ps1" -RepoRoot "F:\soft\00selfmade\filemanager\sigma-file-manager" -Runtime mcode -HostProject "F:\soft\00selfmade\filemanager" -Force
+-HostProject 值 = 本轮 project_list id7 行原文（逐字含大小写）。
+安装后验收：用户在 filemanager 项目内会话说「启动接力链」，验「下一环留 id7 + 无确认卡」（起环权在项目内，本会话不代起）。
+旧 sigma 节点（8 会话）无法跨项目移动，建议保留作留证；改名/移除另需用户批准。

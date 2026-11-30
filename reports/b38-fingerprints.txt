@@ -1,0 +1,12 @@
+tool\templates\start-relay.ps1 | C6855ACFB4B90D8A:64019 | cr=0 nonascii=0
+device\start-relay.ps1 | C6855ACFB4B90D8A:64019 | cr=0 nonascii=0
+tool\templates\AGENT-RELAY.md | 96347932F64A48DA:42594 | cr=0 nonascii=23785
+protocol\AGENT-RELAY.md | 96347932F64A48DA:42594 | cr=0 nonascii=23785
+tool\templates\ACTIVATION-SPAWN-mcode.md | FDBD67B4162A702F:3223 | cr=0 nonascii=0
+tool\templates\ACTIVATION-PROMPT.md | 70216265A66EE5B7:3965 | cr=0 nonascii=18
+tool\templates\RELAY-ADAPTATION.md | 86ADF22249D21285:5997 | cr=0 nonascii=3483
+tool\SKILL.md | EA24D095638D2FA6:34827 | cr=0 nonascii=17821
+tool\scripts\install-relay.ps1 | 513A31108E30F960:54387 | cr=0 nonascii=0
+scripts\selftest.ps1 | 4DB6CBB7083D88C1:212910 | cr=0 nonascii=0
+tool\references\selftest-2026-11-29-b38.md | D9A680E7E07572D5:11023 | cr=0 nonascii=5411
+tool\references\selftest-2026-11-29-b38.txt | D21D10BB3A92D9F5:68539 | cr=0 nonascii=0

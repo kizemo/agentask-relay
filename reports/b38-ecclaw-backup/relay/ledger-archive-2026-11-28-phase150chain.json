@@ -1,0 +1,106 @@
+{
+  "goal": "工作台标签排序线收官",
+  "plan_doc": "docs\\plan-relay-next2.md",
+  "stage_titles": null,
+  "ledger_docs": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "workspace_dir": "F:\\soft\\00selfmade\\ecclaw",
+  "auto_relay": true,
+  "max_stages": 4,
+  "next_session_id": null,
+  "started_at": "2026-11-28T16:06:45.2840473+08:00",
+  "started_by": "start-relay.ps1",
+  "protocol": "docs\\AGENT-RELAY.md",
+  "adaptation_note": "docs\\RELAY-ADAPTATION.md",
+  "concurrency": "relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time",
+  "next_stage_target": "工作台标签排序线收官",
+  "model_policy": {
+    "preferred": "minimax/MiniMax-M3",
+    "fallback_day": "custom_provider:provider-aa5659/auto",
+    "fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
+    "fallback_day_window": "08:00-19:00 Asia/Shanghai",
+    "fallback_night_window": "19:01-08:00 Asia/Shanghai",
+    "effort_note": "session_create has no effort field; never pass it."
+  },
+  "human_checkpoints": [
+    "git commit / push / tag",
+    "release or distribution of artifacts",
+    "deletion or overwrite of user data",
+    "changes to user level hooks or provider config",
+    "paid, quota, account or permission decisions",
+    "ambiguous or contradictory acceptance criteria",
+    "write set conflict with a concurrent session"
+  ],
+  "stop_conditions": [
+    "all acceptance criteria closed and gate green",
+    "human checkpoint hit -> status=blocked",
+    "current_stage > max_stages with every stage done -> status=done (chain complete)",
+    "current_stage > max_stages with an open blocked_on item -> status=blocked",
+    "same acceptance failed twice -> status=blocked",
+    "two consecutive stages over the tool call budget -> status=blocked"
+  ],
+  "blocked_on": [],
+  "stages": [
+    {
+      "id": 1,
+      "title": "stage 1 evidence inventory (no product code)",
+      "evidence": "docs/relay/stage-1-inventory.md",
+      "candidates": "D1 group-drag=do; D2 order-persist=do; D3 insertion-line=drop",
+      "typecheck": "0",
+      "build": "0",
+      "product_code": "unchanged",
+      "worker_session": "a04db479-8cc6-4e35-9d16-8b23c9945ca8",
+      "status": "done",
+      "finished_at": "2026-11-28T16:39:38.088939+08:00"
+    },
+    {
+      "id": 2,
+      "title": "stage 2 implementation (scope decided by stage 1)",
+      "files": "src/lib/tab-groups.ts|src/views/Workbench.tsx|tools/suites/phase95-e2e.cjs",
+      "gates": "typecheck=0|build=0|selftest=15/0|phase95=370/0/1|phase96=59/0/2|phase97=33/0|phase98=25/0|phase81=28/0",
+      "contract": "unchanged",
+      "no_l1_reason": "no IPC contract change",
+      "status": "done",
+      "finished_at": "2026-11-28T19:57:24.496044+08:00"
+    },
+    {
+      "id": 3,
+      "title": "stage 3 verification and gates (full diff + candidate re-eval)",
+      "evidence": "docs/relay/stage-3-l1-diff.md",
+      "contract": "unchanged",
+      "gates": "contract=PASS|typecheck=0|build=0|selftest=15/0|phase95=370/0/1|phase96=59/0/2|phase97=33/0|phase98=25/0|phase81=28/0",
+      "full_l1": "not_run",
+      "no_l1_reason": "IPC contract unchanged (no tracked edits under electron/); baseline run183 3076/0/3 retained",
+      "next_candidates": "C1 passwords=security-red-line-drop|C2 displacement-preview=candidate|C3 single-member-group-drag=candidate|C4-C7 aligned|C8-C9 needs evidence",
+      "status": "done",
+      "finished_at": "2026-11-28T21:44:00.3948659+08:00"
+    },
+    {
+      "id": 4,
+      "title": "stage 4 closeout and handoff",
+      "docs": "README|task.md|handoff",
+      "gates": "as recorded in stage-3",
+      "uncommitted": "src/lib/tab-groups.ts|src/views/Workbench.tsx|tools/suites/phase95-e2e.cjs",
+      "status": "done",
+      "finished_at": "2026-11-28T22:19:14.7679849+08:00"
+    }
+  ],
+  "sessions": [
+    "a04db479-8cc6-4e35-9d16-8b23c9945ca8",
+    "a79acef5-6014-45a8-bbe3-04fca76528be"
+  ],
+  "notes": [
+    "stage1 evidence complete; D1/D2 approved, D3 rejected (da-bi has no insertion-line DOM)",
+    "gates: pnpm typecheck 0 / pnpm build 0, product code unchanged",
+    "stage1 worker hit ctx-budget-guard before ledger closeout; controller closed the stage",
+    "stage2 D1 whole-group chip drag + D2 browserTabOrder persistence; contract unchanged -> L1 not required, run183 baseline retained",
+    "controller repaired fragile group-drag prep assertion: target derived from real tab order, two-direction drop",
+    "stage3 verification: contract unchanged confirmed by independent git scan; typecheck/build/selftest re-run green; affected family phase95/96/97/98/81 all green; full L1 not required, run183 3076/0/3 baseline retained",
+    "stage3 candidate re-eval: passwords chunk reveals plaintext via window.__passwords (do not adopt); next candidates C3 then C2; C8/C9 need evidence",
+    "chain closeout: stage1-4 done"
+  ],
+  "current_stage": 5,
+  "status": "done",
+  "updated_at": "2026-11-28T22:19:19.8279866+08:00"
+}

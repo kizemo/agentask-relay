@@ -106,6 +106,11 @@ $endMark = '<!-- END RELAY-PORT -->'
 # --- case 1: fresh install ------------------------------------------------------
 $r1 = New-Repo 'repo-fresh'
 Set-Content -LiteralPath (Join-Path $r1 'docs\plan-b1.md') -Value '# plan b1' -Encoding utf8
+# The host gate of the launcher (B37) fires when the suite itself runs inside the
+# Claude Code Haha desktop client. The suite has to pass on every host, so the
+# gate is switched off here; the case that proves the gate clears it for its own
+# runs.
+$env:RELAY_SKIP_HOST_GATE = '1'
 $a = Run $installer @('-RepoRoot', $r1, '-Target', 'smoke batch', '-PlanDoc', 'docs\plan-b1.md', '-MaxStages', '3')
 Check 'install_exit_zero' ($a.Code -eq 0) ('exit=' + $a.Code)
 Check 'install_verdict_pass' ($a.Text -match 'INSTALL_VERDICT=PASS') ('tail=' + (($a.Text -split "`n" | Select-Object -Last 3) -join ' | '))
@@ -621,7 +626,13 @@ Check 'runtime_default_is_mcode' ($a.Text -match 'INSTALL_RUNTIME=mcode') ''
 $act16m = [IO.File]::ReadAllText((Join-Path $r1 'docs\relay\ACTIVATION-PROMPT.txt'))
 Check 'runtime_mcode_activation_uses_session_create' ($act16m.Contains('session_create')) ''
 $runtimeShards16 = @(Get-ChildItem -LiteralPath $tplDir -File -Filter 'ACTIVATION-SPAWN-*.md')
-Check 'runtime_shards_present' ($runtimeShards16.Count -eq 4) ('count=' + $runtimeShards16.Count)
+$installer16 = [IO.File]::ReadAllText((Join-Path $repoRoot 'tool\scripts\install-relay.ps1'))
+$knownRuntimes16 = @()
+$mr16 = [regex]::Match($installer16, '\$knownRuntimes\s*=\s*@\(([^)]*)\)')
+if ($mr16.Success) { $knownRuntimes16 = @([regex]::Matches($mr16.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }) }
+Check 'runtime_shards_present' ($knownRuntimes16.Count -gt 0 -and $runtimeShards16.Count -eq $knownRuntimes16.Count) ('shards=' + $runtimeShards16.Count + ' known=' + $knownRuntimes16.Count)
+$missingShard16 = @($knownRuntimes16 | Where-Object { -not (Test-Path -LiteralPath (Join-Path $tplDir ('ACTIVATION-SPAWN-' + $_ + '.md'))) })
+Check 'runtime_shard_exists_for_every_known_runtime' ($missingShard16.Count -eq 0) ('missing=' + ($missingShard16 -join ','))
 
 $spawnTpl16 = Join-Path $tplDir 'relay-spawn.ps1'
 Check 'spawn_installed_into_relay_dir' (Test-Path (Join-Path $r16a 'docs\relay\relay-spawn.ps1')) ''
@@ -1381,8 +1392,69 @@ $prompt28Path = Join-Path $repo28 'docs\relay\next-relay-prompt.txt'
 if (Test-Path -LiteralPath $prompt28Path) { $prompt28 = [IO.File]::ReadAllText($prompt28Path) }
 Check 'prompt_carries_chain_banner' ($prompt28 -match 'CHAIN relay-chain-\d{8}-\d{6} \| link relay-01of02 \| started ' -and $prompt28 -match '\| initiator mvs_case28 \| host project ') ''
 Check 'prompt_names_the_host_project_key' ($prompt28 -match ('host project ' + [regex]::Escape($repo28) + ' \(exact\)')) ''
-Check 'prompt_asks_for_the_project_argument' ($prompt28 -match 'project=') ''
-Check 'prompt_never_hands_out_workspace_dir' ((-not ($prompt28 -match 'workspace_dir\s*=')) -and (-not ($prompt28 -match '"workspace_dir"'))) ''
+Check 'prompt_asks_for_the_workspace_dir_argument' ($prompt28 -match 'workspace_dir\s*=') ''
+Check 'prompt_never_hands_out_the_project_argument' ((-not ($prompt28 -match 'session_create with project=')) -and (-not ($prompt28 -match '"project"'))) ''
+
+# --- case 38: the value a link hands to session_create -------------------------
+# B38 flips the B24 rule. The host files a session under the project whose
+# workspace_dir matches the session directory EXACTLY and inserts a NEW project
+# row when the value does not match; the project= spelling is worse than a near
+# miss, because the host lowercases that argument before it looks the row up.
+# Every scene below has a bad twin, so a green run cannot be explained by a
+# guard that never fires: a case only near miss (warn, and the value the
+# operator handed out is the one that is used), a directory that is not an
+# ancestor of the repository root (hard stop), and an exact launch (the ledger
+# and the prompt carry the value and the field name, so the next link hands the
+# very same string over).
+$caseOnly38 = $repo28.Substring(0, 1)
+if ($caseOnly38 -ceq $caseOnly38.ToLower()) { $caseOnly38 = $caseOnly38.ToUpper() } else { $caseOnly38 = $caseOnly38.ToLower() }
+$caseOnly38 = $caseOnly38 + $repo28.Substring(1)
+Set-Content -LiteralPath $expectFile28 -Value $caseOnly38 -Encoding utf8
+$c38 = Run (Join-Path $repo28 'docs\relay\start-relay.ps1') @('-Target', 'e38', '-MaxStages', '2', '-DryRun')
+Check 'b38_case_only_near_miss_warns' ($c38.Text -match 'WARN host_project_case_differs') ('exit=' + $c38.Code)
+Check 'b38_case_only_near_miss_uses_the_operator_string' ($c38.Text -match 'OK host_project_value value=' + [regex]::Escape($caseOnly38)) ('value=' + $caseOnly38)
+Check 'b38_case_only_near_miss_is_not_a_hard_stop' ($c38.Code -eq 0) ('exit=' + $c38.Code)
+
+# the switch may not turn an unrelated directory into a run: parent hosting
+# means the session directory is a parent of the repository root
+$repo38 = New-Repo 'container38\repo-nested'
+Set-Content -LiteralPath (Join-Path $repo38 'docs\plan-38.md') -Value '# plan 38' -Encoding utf8
+$i38 = Run $installer @('-RepoRoot', $repo38, '-Target', 'e38', '-PlanDoc', 'docs\plan-38.md', '-MaxStages', '2')
+Check 'b38_install_exit_zero' ($i38.Code -eq 0) ('exit=' + $i38.Code)
+$expect38Path = Join-Path $repo38 'docs\relay\host-project.txt'
+$notAncestor38 = Join-Path $script:root 'container38-sibling'
+New-Item -ItemType Directory -Path $notAncestor38 -Force | Out-Null
+Set-Content -LiteralPath $expect38Path -Value $notAncestor38 -Encoding utf8
+$n38 = Run (Join-Path $repo38 'docs\relay\start-relay.ps1') @('-Target', 'e38', '-MaxStages', '2', '-AllowHostMismatch')
+Check 'b38_host_project_not_an_ancestor_hard_fails' ($n38.Code -eq 2) ('exit=' + $n38.Code)
+Check 'b38_host_project_not_an_ancestor_names_the_rule' ($n38.Text -match 'FAIL reason=host_project_not_ancestor' -and $n38.Text -match 'rule=parent_hosting_means_the_session_directory_is_a_parent_directory_of_the_repository_root') ('exit=' + $n38.Code)
+
+# the installer records the expected host project byte for byte
+$repo38b = New-Repo 'container38\installed'
+Set-Content -LiteralPath (Join-Path $repo38b 'docs\plan-38b.md') -Value '# plan 38b' -Encoding utf8
+$i38b = Run $installer @('-RepoRoot', $repo38b, '-Target', 'e38b', '-PlanDoc', 'docs\plan-38b.md', '-MaxStages', '2', '-HostProject', 'F:\some\project\row')
+Check 'b38_installer_accepts_the_host_project' ($i38b.Code -eq 0) ('exit=' + $i38b.Code)
+$expect38b = Join-Path $repo38b 'docs\relay\host-project.txt'
+$expect38bText = ''
+if (Test-Path -LiteralPath $expect38b) { $expect38bText = [IO.File]::ReadAllText($expect38b).Trim() }
+Check 'b38_installer_records_the_host_project_verbatim' ($expect38bText -eq 'F:\some\project\row') ('value=' + $expect38bText)
+
+# exact launch in a fresh repository: the ledger and the prompt carry the value
+# and the field name, so the next link hands the very same string to
+# session_create
+Set-Content -LiteralPath $expect38Path -Value $repo38 -Encoding utf8
+$x38 = Run (Join-Path $repo38 'docs\relay\start-relay.ps1') @('-Target', 'e38', '-MaxStages', '2', '-InitiatorSession', 'mvs_case38')
+Check 'b38_host_project_exact_launch_exit_zero' ($x38.Code -eq 0) ('exit=' + $x38.Code)
+$ledger38 = Join-Path $repo38 'docs\relay.json'
+$seed38 = $null
+if (Test-Path -LiteralPath $ledger38) { $seed38 = Get-Content -LiteralPath $ledger38 -Raw -Encoding UTF8 | ConvertFrom-Json }
+Check 'b38_seed_records_the_workspace_dir_value' ($null -ne $seed38 -and [string]$seed38.host_workspace_dir -eq $repo38) ('value=' + [string]$seed38.host_workspace_dir)
+Check 'b38_seed_records_the_field_name' ($null -ne $seed38 -and [string]$seed38.host_project_field -eq 'workspace_dir') ('field=' + [string]$seed38.host_project_field)
+$prompt38 = ''
+$prompt38Path = Join-Path $repo38 'docs\relay\next-relay-prompt.txt'
+if (Test-Path -LiteralPath $prompt38Path) { $prompt38 = [IO.File]::ReadAllText($prompt38Path) }
+Check 'b38_prompt_hands_out_the_workspace_dir' ($prompt38 -match 'workspace_dir\s*=\s*' + [regex]::Escape($repo38)) ''
+Check 'b38_prompt_never_hands_out_the_project_argument' ((-not ($prompt38 -match 'session_create with project=')) -and (-not ($prompt38 -match '"project"'))) ''
 
 # --- case b25: hand-over gate (prespawn / verify / stop sentinel / job registry) ---
 # A foreground that is displayed as stopped must not be able to open a second
@@ -1770,11 +1842,11 @@ Check 'b31_runtime_mismatch_is_loud' ($o31.Text -match 'runtime_differs_from_ins
 $r31o = New-Repo 'repo-b31-openclaw'
 Set-Content -LiteralPath (Join-Path $r31o 'docs\plan-b31o.md') -Value '# plan b31o' -Encoding utf8
 $i31o = Run $installer @('-RepoRoot', $r31o, '-Target', 'b31o', '-PlanDoc', 'docs\plan-b31o.md', '-MaxStages', '2', '-Runtime', 'openclaw')
-Check 'b31_openclaw_install_exit_zero' ($i31o.Code -eq 0) ('exit=' + $i31o.Code)
+Check 'b31_openclaw_install_exit_zero' ($i31o.Code -eq 0) ('exit=' + $i31o.Code + ' out=' + (($i31o.Text -split "`n" | Select-Object -Last 8) -join ' ~ '))
 $l31o = Join-Path $r31o 'docs\relay\start-relay.ps1'
 $o31c = Run $l31o @('-Target', 'b31o', '-MaxStages', '2', '-DryRun')
 $q31c = Get31Prompt $o31c.Text
-Check 'b31_openclaw_install_yields_the_permit_flow' ($q31c -match '-Action verify -SessionId <the new session id> -Nonce <the nonce from SPAWN_PERMIT>' -and -not ($q31c -match '-Action adopt')) ('exit=' + $o31c.Code + ' chars=' + $q31c.Length)
+Check 'b31_openclaw_install_yields_the_permit_flow' ($q31c -match '-Action verify -SessionId <the new session id> -Nonce <the nonce from SPAWN_PERMIT>' -and -not ($q31c -match '-Action adopt')) ('exit=' + $o31c.Code + ' chars=' + $q31c.Length + ' out=' + (($o31c.Text -split "`n" | Select-Object -Last 8) -join ' ~ '))
 $src31 = [IO.File]::ReadAllText((Join-Path $tplDir 'start-relay.ps1'))
 Check 'b31_spawn_gate_rule_is_assigned' ($src31 -match '\$spawnGateRule\s*=') ('hits=' + ([regex]::Matches($src31, '\$spawnGateRule\s*=')).Count)
 
@@ -2320,9 +2392,97 @@ try {
 $cmdLine35b = (($t35b.Text -split "`n") | Where-Object { $_ -match 'SPAWN_COMMAND claude ' } | Select-Object -First 1)
 Check 'b35_known_turn_flag_is_passed' ($cmdLine35b -match '--max-turns 3') ('line=' + $cmdLine35b)
 Check 'b35_known_turn_flag_is_not_warned' (-not ($t35b.Text -match 'max_turns_flag_unsupported')) ''
+# --- case b36: publish reaches every client, not just the first root ------------
+# B36 (2026-11-28): this machine can carry the kit twice -- the desktop skill root
+# and a Claude Code user-level skill directory. Until now publish synced only the
+# first root, so the second client kept the pre-fix kit while every gate was green.
+# The case builds two throwaway skill roots from tool/, damages the mirror on
+# purpose, and pins the rule: verify fails and names the copy, publish repairs it
+# byte for byte, and a pinned primary run never probes a real client directory.
+$b36Tool = Join-Path $repoRoot 'tool'
+$b36Primary = Join-Path $script:root 'b36-primary\agentask-relay'
+$b36Mirror = Join-Path $script:root 'b36-mirror\agentask-relay'
+New-Item -ItemType Directory -Path (Split-Path -Parent $b36Primary) -Force | Out-Null
+New-Item -ItemType Directory -Path (Split-Path -Parent $b36Mirror) -Force | Out-Null
+Copy-Item -LiteralPath $b36Tool -Destination $b36Primary -Recurse -Force
+Copy-Item -LiteralPath $b36Primary -Destination $b36Mirror -Recurse -Force
+$b36GoneRel = 'references\selftest-2026-11-28-b35.txt'
+Remove-Item -LiteralPath (Join-Path $b36Mirror $b36GoneRel) -Force
+[IO.File]::WriteAllText((Join-Path $b36Mirror 'templates\relay-spawn.ps1'), "# stale copy`n", (New-Object Text.UTF8Encoding($false)))
+[IO.File]::WriteAllText((Join-Path $b36Mirror 'templates\obsolete-kit-file.ps1'), "# leftover`n", (New-Object Text.UTF8Encoding($false)))
+$b36OldEnv = $env:RELAY_PORT_MIRROR_ROOTS
+$env:RELAY_PORT_MIRROR_ROOTS = ''
+try {
+  $v36 = Run $pubRelay @('-Direction', 'verify', '-SkillRoot', $b36Primary, '-MirrorRoot', $b36Mirror)
+  Check 'b36_mirror_root_is_resolved' ($v36.Text.Contains('mirror_root=' + $b36Mirror + ' via=parameter') -and $v36.Text.Contains('mirror_count=1')) ('code=' + $v36.Code)
+  Check 'b36_mirror_drift_fails_verify' ($v36.Code -eq 2) ('exit=' + $v36.Code)
+  Check 'b36_mirror_drift_names_the_copy' ($v36.Text -match ('templates\\relay-spawn\.ps1 tool=\S+ mirror=\S+ root=' + [regex]::Escape($b36Mirror))) ''
+  Check 'b36_mirror_missing_names_the_copy' ($v36.Text -match ('references\\selftest-2026-11-28-b35\.txt tool=\S+ mirror=MISSING root=' + [regex]::Escape($b36Mirror))) ''
+  Check 'b36_mirror_leftover_is_reported' ($v36.Text.Contains('skill_only_file templates\obsolete-kit-file.ps1') -and $v36.Text.Contains('root=' + $b36Mirror)) ''
+  $p36 = Run $pubRelay @('-Direction', 'publish', '-SkillRoot', $b36Primary, '-MirrorRoot', $b36Mirror)
+  Check 'b36_publish_exit_zero' ($p36.Code -eq 0) ('exit=' + $p36.Code)
+  $b36MirrorSpawn = Join-Path $b36Mirror 'templates\relay-spawn.ps1'
+  $b36ToolSpawn = Join-Path $b36Tool 'templates\relay-spawn.ps1'
+  Check 'b36_publish_repairs_the_mirror' ((Hash16 $b36MirrorSpawn) -eq (Hash16 $b36ToolSpawn) -and (Get-Item -LiteralPath $b36MirrorSpawn).Length -eq (Get-Item -LiteralPath $b36ToolSpawn).Length) ('mirror=' + (Hash16 $b36MirrorSpawn) + ' tool=' + (Hash16 $b36ToolSpawn))
+  Check 'b36_publish_ships_the_turn_cap_fix' ((CountOf $b36MirrorSpawn 'max_turns_flag_unsupported') -ge 1) ''
+  Check 'b36_publish_restores_the_missing_file' (Test-Path -LiteralPath (Join-Path $b36Mirror $b36GoneRel)) ''
+  $v36b = Run $pubRelay @('-Direction', 'verify', '-SkillRoot', $b36Primary, '-MirrorRoot', $b36Mirror)
+  Check 'b36_mirror_verify_is_green_after_publish' ($v36b.Code -eq 0 -and $v36b.Text.Contains('mirror_in_sync root=' + $b36Mirror)) ('exit=' + $v36b.Code)
+  $pinned36 = Run $pubRelay @('-Direction', 'verify', '-SkillRoot', $b36Primary)
+  Check 'b36_probe_is_skipped_when_primary_is_pinned' ($pinned36.Text.Contains('mirror_probe_skipped reason=primary_pinned') -and -not $pinned36.Text.Contains('mirror_root=')) ('code=' + $pinned36.Code)
+  $noMir36 = Run $pubRelay @('-Direction', 'verify', '-SkillRoot', $b36Primary, '-NoMirror')
+  Check 'b36_nomirror_switch_is_honoured' ($noMir36.Code -eq 0 -and $noMir36.Text.Contains('mirror_skipped reason=no_mirror_switch')) ('exit=' + $noMir36.Code)
+  $absent36 = Join-Path $script:root 'b36-absent\agentask-relay'
+  $miss36 = Run $pubRelay @('-Direction', 'verify', '-SkillRoot', $b36Primary, '-MirrorRoot', $absent36)
+  Check 'b36_explicit_missing_mirror_fails' ($miss36.Code -eq 2 -and $miss36.Text.Contains('mirror_root_missing')) ('exit=' + $miss36.Code)
+} finally {
+  $env:RELAY_PORT_MIRROR_ROOTS = $b36OldEnv
+}
+Check 'b36_pull_never_touches_a_mirror' ([IO.File]::ReadAllText($pubRelay).Contains('pull_is_a_rescue_path')) ''
 # --- guard: no script may declare a parameter that shadows the read-only $PID ----
 $lockGuard = [IO.File]::ReadAllText((Join-Path $repoRoot 'tool\templates\relay-lock.ps1'))
 Check 'lock_param_not_shadowing_PID' (-not ($lockGuard -cmatch '\$Pid\b')) ('hits=' + ([regex]::Matches($lockGuard,'\$Pid\b')).Count)
+# --- case b37: cc-haha is a first class runtime (Claude Code Haha desktop) -------
+# B37 (2026-11-28): the cc-haha desktop client has no session tool that a chain
+# can use on its own: its CreateSession tool exists only in the main session and
+# always answers with state "review", so it waits for a human to confirm. The
+# chain therefore has to run on the headless CLI of that client, and the
+# launcher has to refuse a contract that cannot work on that host.
+$repo37 = New-Repo 'repo-b37-cchaha'
+Set-Content -LiteralPath (Join-Path $repo37 'docs\plan-b37.md') -Value '# b37 cc-haha plan' -Encoding utf8
+$i37 = Run $installer @('-RepoRoot', $repo37, '-Target', 'b37 cc-haha', '-PlanDoc', 'docs\plan-b37.md', '-MaxStages', '2', '-Runtime', 'cc-haha')
+Check 'b37_install_exit_zero' ($i37.Code -eq 0) ('exit=' + $i37.Code)
+$desc37 = Join-Path $repo37 'docs\relay\relay-runtime.json'
+$desc37o = $null
+if (Test-Path -LiteralPath $desc37) { try { $desc37o = Get-Content -LiteralPath $desc37 -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $desc37o = $null } }
+Check 'b37_descriptor_exists' ($null -ne $desc37o) ('path=' + $desc37)
+Check 'b37_descriptor_runtime_is_cc_haha' ($null -ne $desc37o -and [string]$desc37o.runtime -eq 'cc-haha') ('runtime=' + [string]$desc37o.runtime)
+Check 'b37_descriptor_link_mode_is_cli_driver' ($null -ne $desc37o -and [string]$desc37o.next_link_mode -eq 'cli_driver') ('mode=' + [string]$desc37o.next_link_mode)
+$claude37Path = Join-Path $repo37 'CLAUDE.md'
+$claude37 = ''
+if (Test-Path -LiteralPath $claude37Path) { $claude37 = [IO.File]::ReadAllText($claude37Path) }
+Check 'b37_rule_goes_to_both_files' (Test-Path -LiteralPath $claude37Path) ('path=' + $claude37Path)
+Check 'b37_claude_md_carries_the_cc_haha_spawn_rule' ($claude37 -match 'relay-spawn\.ps1 -Runtime cc-haha') ''
+Check 'b37_rule_forbids_the_create_session_tool' ($claude37 -match 'CreateSession') ''
+# The launcher has to refuse the mcode contract on a cc-haha host and accept the
+# cc-haha one. The host is simulated, so the case does not need the desktop
+# client to be installed on the machine that runs the suite.
+$repo37m = New-Repo 'repo-b37-mcode-contract'
+Set-Content -LiteralPath (Join-Path $repo37m 'docs\plan-b37m.md') -Value '# b37 mcode contract plan' -Encoding utf8
+$i37m = Run $installer @('-RepoRoot', $repo37m, '-Target', 'b37 mcode contract', '-PlanDoc', 'docs\plan-b37m.md', '-MaxStages', '2', '-Runtime', 'mcode')
+Check 'b37_mcode_contract_install_exit_zero' ($i37m.Code -eq 0) ('exit=' + $i37m.Code)
+$launch37 = Join-Path $repo37 'docs\relay\start-relay.ps1'
+$launch37m = Join-Path $repo37m 'docs\relay\start-relay.ps1'
+$savedSkip37 = $env:RELAY_SKIP_HOST_GATE
+$env:RELAY_SKIP_HOST_GATE = ''
+$m37 = Run $launch37m @('-Target', 'b37 mcode contract', '-PlanDoc', 'docs\plan-b37m.md', '-MaxStages', '2', '-DryRun', '-SimulateHostProcess', 'claude-sidecar-x86_64-pc-windows-msvc.exe')
+Check 'b37_host_mismatch_is_refused' ($m37.Code -eq 2) ('exit=' + $m37.Code)
+Check 'b37_host_mismatch_names_the_reason' ($m37.Text -match 'host_runtime_mismatch') ''
+$c37 = Run $launch37 @('-Target', 'b37 cc-haha', '-PlanDoc', 'docs\plan-b37.md', '-MaxStages', '2', '-DryRun', '-SimulateHostProcess', 'claude-sidecar-x86_64-pc-windows-msvc.exe', '-Runtime', 'cc-haha')
+Check 'b37_cc_haha_host_is_accepted' ($c37.Code -eq 0) ('exit=' + $c37.Code)
+$o37 = Run $launch37 @('-Target', 'b37 cc-haha', '-PlanDoc', 'docs\plan-b37.md', '-MaxStages', '2', '-DryRun', '-SimulateHostProcess', 'claude.exe')
+Check 'b37_a_plain_cli_host_is_not_mistaken_for_cc_haha' ($o37.Code -eq 0) ('exit=' + $o37.Code)
+$env:RELAY_SKIP_HOST_GATE = $savedSkip37
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +

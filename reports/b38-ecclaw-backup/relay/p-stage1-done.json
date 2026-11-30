@@ -1,0 +1,20 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "evidence": "docs/relay/stage-1-inventory.md",
+    "candidates": "D1 group-drag=do; D2 order-persist=do; D3 insertion-line=drop",
+    "typecheck": "0",
+    "build": "0",
+    "product_code": "unchanged",
+    "worker_session": "a04db479-8cc6-4e35-9d16-8b23c9945ca8"
+  },
+  "notes_append": [
+    "stage1 evidence complete; D1/D2 approved, D3 rejected (da-bi has no insertion-line DOM)",
+    "gates: pnpm typecheck 0 / pnpm build 0, product code unchanged",
+    "stage1 worker hit ctx-budget-guard before ledger closeout; controller closed the stage"
+  ],
+  "sessions_append": [
+    "a04db479-8cc6-4e35-9d16-8b23c9945ca8"
+  ],
+  "bump_current_stage": 2
+}

@@ -9,7 +9,7 @@
 
 - 项目名：{{REPO_NAME}}
 - 运行时：{{RUNTIME}}
-- 仓库根（绝对路径，反斜杠，用于 `session_create.workspace_dir`）：{{REPO}}
+- 仓库根（绝对路径，反斜杠）：{{REPO}}；起环用的 `session_create.workspace_dir` 必须等于 `project_list` 某一行的 workspace_dir 原文（默认即仓库根，大小写逐字相等，**禁传 `project`**）
 - 计划文档（仓库相对）：{{PLAN_DOC}}
 - 本轮目标：{{TARGET}}
 - 计划阶段数：{{MAX_STAGES}}
@@ -89,7 +89,7 @@
   - `AGENTS.md`：Codex CLI / OpenClaw / MCode 原生读取。
   - `CLAUDE.md`：Claude Code 只在没有 `CLAUDE.md` 时才回退读 `AGENTS.md`；装了 `CLAUDE.md` 就会遮蔽 `AGENTS.md`，所以两种运行时都要写。
 - 运行时约束（人工核对）：
-  - `mcode`：起环用内置 `session_create` 工具；`workspace_dir` 必须反斜杠绝对路径。
+  - `mcode`：起环用内置 `session_create` 工具；`workspace_dir` 必须是反斜杠绝对路径，且与 `project_list` 某行的 workspace_dir 逐字相等；**禁传 `project`**（宿主会小写化该值并新插项目行）。
   - `claude-code`：下一环是无头 `claude -p` 进程，子进程跑完即结束，靠 `relay-spawn.ps1` 再起下一环。
   - `codex`：下一环是无头 `codex exec` 进程，退出码即成败。
   - `openclaw`：下一环用 `sessions_spawn` 工具；**OpenClaw 只注入它 workspace 根目录的 `AGENTS.md`**，仓库不是 workspace 时必须先把家规块复制过去。

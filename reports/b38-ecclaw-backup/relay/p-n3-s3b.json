@@ -1,0 +1,17 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "artifact": "docs\\relay\\stage-3-c3-l1-diff.md",
+    "product_code_changed": false,
+    "gate": "pnpm typecheck=0; pnpm build=0; pure function selftest 13 PASS/0 FAIL; affected families batch 535 PASS/1 FAIL/2 SKIP -> phase95 single-run recheck 390 PASS/0 FAIL/1 SKIP (red classified as cross-instance browserTabOrder race, not a C3 regression); L1 not run (contract unchanged, baseline run183 3076 PASS/0 FAIL/3 SKIP, 107 suites reused)",
+    "evidence": "contract scan: git status --short -- electron shows only untracked legacy electron/shared/clear-data.js and electron/shared/types.js; git diff --stat -- electron empty; logs C:/Temp/ecclaw-verify/stage3-c3-typecheck.log, stage3-c3-build.log, stage3-c3-selftest.log, stage3-c3-suites.log, C:/Temp/ecclaw-verify/stage3/gui-phase95-e2e.log and siblings, rerun C:/Temp/ecclaw-verify/stage3-c3-suites-rerun.log and C:/Temp/ecclaw-verify/stage3-rerun/gui-phase95-e2e.log"
+  },
+  "bump_current_stage": true,
+  "sessions_append": ["88544396-364d-4f44-b79b-8722a3bfb189"],
+  "notes_append": [
+    "stage3 c3 done: contract scan clean (electron/ has no tracked change) -> full L1 not required, baseline run183 (3076 PASS/0 FAIL/3 SKIP, 107 suites) reused; typecheck=0 build=0; pure function selftest 13 PASS/0 FAIL; artifact docs/relay/stage-3-c3-l1-diff.md.",
+    "stage3 c3 affected families: batch ECCLAW_SANDBOX=1 node tools/run-gui-suites.cjs phase95-e2e phase96-e2e phase97-e2e phase98-e2e phase81-e2e = 535 PASS / 1 FAIL / 2 SKIP; the single red (phase149/144 startup order restore, p144b before p144) turned green on single-run recheck (390 PASS/0 FAIL/1 SKIP) and is classified as a cross-instance browserTabOrder settings race, unrelated to the C3 change; product code was not touched.",
+    "stage3 c3 candidates re-evaluated against the repo and the dabi asar snapshot: C2 drag live-shift preview (dabi chunk @1189738/@1189771 --group-preview-left/right inline CSS vars, ecclaw 0 hits -> gap confirmed, cost high), C8 cert warning page (browser-cert-warning-CWEeSF6X.js holds 6 ERR_CERT_* messages, ecclaw has no certificate-error handling -> gap confirmed, one more evidence round needed), C9 detached window / toolbar (browser-detached 2111 B, browser-toolbar 780 B, ecclaw has a single BrowserWindow -> gap confirmed, needs evidence and would touch the IPC contract), C1 plaintext password page = security red line, C4-C7 already aligned, C10 no backend."
+  ],
+  "ledger_docs_append": ["docs\\relay\\stage-3-c3-l1-diff.md"]
+}

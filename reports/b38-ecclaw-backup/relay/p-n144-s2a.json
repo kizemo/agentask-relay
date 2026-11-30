@@ -1,0 +1,13 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "phase144 tab group persistence across restart (delivered)",
+    "session_id": "323aacd6-8b25-4a1e-86fc-ca078189156e"
+  },
+  "ledger_docs_append": [
+    "docs/relay/stage-2-group-persist.md"
+  ],
+  "notes_append": [
+    "stage2 (phase144) started 2026-11-27 by session 323aacd6-8b25-4a1e-86fc-ca078189156e: group state persisted to settings top-level key browserTabGroups; entry key = partition + NUL + url (tabId is renumbered on restart, so it cannot be the key); no IPC contract change"
+  ]
+}

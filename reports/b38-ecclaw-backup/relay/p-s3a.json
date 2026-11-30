@@ -1,0 +1,18 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "stage 3: closeout and hand-off (phase149)",
+    "artifact": "docs/relay/stage-3-closeout.md",
+    "handoff": "handoff-ecclaw-phase149-final-2026-11-28.md",
+    "acceptance": "stage evidence doc + final handoff + README/task + next chain plan; ledger status=done via relay-ledger.ps1 only",
+    "l1": "not re-run (zero product code change) -> adopted run183 = 3076 PASS / 0 FAIL / 3 SKIP over 107 suites (run182 3072/4/3, zero new red)"
+  },
+  "notes_append": [
+    "stage3 (phase149) closeout started 2026-11-28: pure closeout round, zero product code change, zero suite runs; adopted L1 baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP over 107 suites (run182 3072/4/3, zero new red)"
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-3-closeout.md",
+    "docs/plan-relay-next2.md",
+    "handoff-ecclaw-phase149-final-2026-11-28.md"
+  ]
+}

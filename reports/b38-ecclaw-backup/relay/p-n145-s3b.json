@@ -1,0 +1,16 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "artifact": "docs/relay/stage-3-l1-diff.md",
+    "handoff": "handoff-ecclaw-phase145-final-2026-11-27.md",
+    "commits": "8a51681",
+    "result": "L1 full diff run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites, vs baseline run180 = 3002/4/3 -> +63 PASS, zero new red, zero regression; the 4 red cases (phase89 19/1, phase3r 29/2, phase4s 37/1) are pre-existing long-term reds whose assertion text is byte-identical to the baseline (event counters drift with session length) -> not touched this round (assertion refresh belongs to a dedicated round). Dabi drag-sort candidate (gs / sT / Us semantics) probed with iron evidence and scoped, not coded: main-process tabOrder + host:tabs-reorder IPC + pure functions resolveOrderDrop / moveTabInOrder / moveGroupInOrder. Zero product code change (src / electron / tools untouched), IPC contract unchanged, typecheck 0, build 0."
+  },
+  "bump_current_stage": true,
+  "sessions_append": [
+    "48536794-d96a-41f2-a800-36a133470a7f"
+  ],
+  "notes_append": [
+    "stage3 closed 2026-11-27; chain advances to stage4 = closeout and hand-off (phase146). Adopted L1 baseline for the rest of this chain = run181 = 3065 PASS / 4 FAIL / 2 SKIP."
+  ]
+}

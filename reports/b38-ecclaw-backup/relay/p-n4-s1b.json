@@ -1,0 +1,19 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "artifact": "docs\\relay\\stage-1-c2-inventory.md",
+    "product_code_changed": false,
+    "gate": "pnpm typecheck=0 (TYPECHECK_RC=0); pnpm build=0 (BUILD_RC=0); L1 not run (contract unchanged, baseline run183 3076/0/3 reused)",
+    "evidence": "dabi chunk mermaid-GHXKKRXX-BVo0TXde.js measured 1230842 B; --group-preview-left char 1189738 / byte 1219467, --group-preview-right char 1189771 / byte 1219500 (re-derived, matches prior chain); 2 write sites only, no reader in JS; semantics = group container decoration clip interval (drop-range highlight), NOT a drag preview box; single-tab give-way = per-slot translate, whole-group = whole-group translate, same tn Map mechanism two tiers; pinned excluded; preview exists only while dragging, recomputed every pointermove, no throttle/rAF, smoothing from transform .18s ease"
+  },
+  "bump_current_stage": true,
+  "notes_append": [
+    "stage1 c2 done: evidence re-probed at runtime (offsets re-derived, not copied); three rulings written into docs/relay/stage-1-c2-inventory.md sections 3/6/7.",
+    "stage1 c2 ruling 1 (semantics): --group-preview-left/right = left/right inset of the group drop-range highlight (clips .tab-group:before/:after decoration), the dabi app has NO drag preview box element (the dragged item itself is transformed by deltaX) => prior chain wording 'give-way boundary' corrected to 'drop-range highlight interval'.",
+    "stage1 c2 ruling 2 (algorithm): single-tab tier = per-slot translate of each displaced tab by +/-(dragged tab width + gap2); whole-group tier = whole group container translated by +/-(group width + gap); both share one tn Map keyed t{id}/g{id}/c{id}; insertion anchor = midpoint rule, reusable as ecclaw resolveOrderDrop.",
+    "stage1 c2 ruling 3 (channel mapping): channel 3 (member tab of a multi-member group) = single-tab tier; channel 4 badge and channel 4 member-of-single-member-group = whole-group tier; pinned tabs never participate; give-way only exists while dragging.",
+    "stage1 c2 stage2 write set: src/lib/tab-groups.ts (pure fn computeGiveWayOffsets), src/views/Workbench.tsx (give-way state + pointermove compute + render transform), src/styles.css (transform transition), tools/suites/phase95-e2e.cjs (new assertions merged into the existing suite); electron/ NOT involved => IPC contract unchanged => full L1 not required (if stage 2 is forced to touch electron/, full run184 becomes mandatory).",
+    "stage1 c2 assertion plan: read getComputedStyle(el).transform inside the existing p143Drag callback and parse tx from matrix(...); assert (1) channel 3 neighbour tab gets non-zero translateX (2) channel 4 group container is displaced (3) pinned tab has no displacement (4) offsets reset after drop."
+  ],
+  "ledger_docs_append": ["docs\\relay\\stage-1-c2-inventory.md"]
+}

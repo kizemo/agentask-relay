@@ -1,0 +1,23 @@
+{
+  "stage_done": 4,
+  "stage_fields": {
+    "artifact": "docs/relay/stage-4-closeout.md",
+    "handoff": "handoff-ecclaw-phase146-final-2026-11-27.md",
+    "result": "Chain closed: stage1 phase143 tab drag into group, stage2 phase144 tab group persistence across restart, stage3 phase145 L1 run181 diff + dabi drag-sort candidate, stage4 phase146 closeout and hand-off. Adopted L1 baseline = run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites (vs run180 3002/4/3, zero new red, zero regression). Stage 4 gates: typecheck 0, build 0 (re-run in the main checkout), zero suite runs, zero product code change, zero new dependencies. Deliverables: docs/relay/stage-4-closeout.md (four-stage evidence table + ledger closeout + next chain), handoff-ecclaw-phase146-final-2026-11-27.md (final hand-off), prompt-ecclaw-phase148-next.md (pointer under 30 lines), README 5.152, task.md status line + phase146 section, docs/plan-relay-next.md (next chain stage 1 = tab drag sort).",
+    "docs_backfill": "docs/relay/stage-4-closeout.md, handoff-ecclaw-phase146-final-2026-11-27.md, prompt-ecclaw-phase148-next.md, README 5.152, task.md, docs/plan-relay-next.md"
+  },
+  "set_status": "done",
+  "bump_current_stage": true,
+  "sessions_append": [
+    "48536794-d96a-41f2-a800-36a133470a7f"
+  ],
+  "notes_append": [
+    "2026-11-27 chain closed with status=done, current_stage=5, max_stages=4, stages 1-4 all done. Stage 4 changed no product code, added no dependency and ran no suite; the adopted L1 baseline stays run181 = 3065 PASS / 4 FAIL / 2 SKIP over 107 suites (run180 = 3002/4/3, zero new red, zero regression).",
+    "2026-11-27 next round = a NEW chain, not stage 5 of this one: docs/plan-relay-next.md defines it (stage 1 = workbench tab drag sort: main-process tabOrder + host:tabs-reorder IPC + pure functions resolveOrderDrop / moveTabInOrder / moveGroupInOrder; beforeId is after-anchor semantics). Because status=running is human-only, the next chain is started by a human: archive docs/relay.json to docs/relay/ledger-archive-2026-11-27-phase145chain.json, then run docs/relay/start-relay.ps1 with -PlanDoc docs/plan-relay-next.md. No next session was created from this ring on purpose: a session started against a closed ledger would abort on the status check and could write status=blocked over the finished ledger.",
+    "2026-11-27 next chain stage 1 changes the IPC contract, so it MUST run a full L1 (run182) and compare it against run181 = 3065 PASS / 4 FAIL / 2 SKIP."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-4-closeout.md",
+    "docs/plan-relay-next.md"
+  ]
+}

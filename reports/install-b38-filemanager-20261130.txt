@@ -1,0 +1,40 @@
+WARN reason=cc_haha_present runtime=mcode hint=if_this_project_runs_in_Claude_Code_Haha_install_it_with_-Runtime_cc-haha
+REPO root=F:\soft\00selfmade\filemanager\sigma-file-manager
+REPO name=sigma-file-manager
+REPO head=351c7d13
+RUNTIME name=mcode spawn_template=ACTIVATION-SPAWN-mcode.md
+WARN plan_doc_ambiguous candidates=39 fallback=docs\plan-relay.md
+PLAN doc=docs\plan-relay.md created=True
+COPY relay-lock.ps1 bytes=25728 sha16=E6720164D93E2027
+COPY start-relay.ps1 bytes=64019 sha16=C6855ACFB4B90D8A
+COPY relay-ledger.ps1 bytes=45524 sha16=C8E393FC848C3D38
+COPY relay-spawn.ps1 bytes=30325 sha16=D78DAA124E737BDB
+COPY AGENT-RELAY.md bytes=42594 sha16=96347932F64A48DA
+COPY RELAY-SOP.md bytes=7455 sha16=882011499729E86C
+WRITE host-project.txt bytes=31 value=F:\soft\00selfmade\filemanager
+CREATE plan_doc path=docs\plan-relay.md bytes=576
+WRITE RELAY-ADAPTATION.md replaced source=defaults bytes=7027
+ADAPT_CHECK doc=docs\RELAY-ADAPTATION.md placeholders=0 source=defaults
+WRITE adaptation-questions.md questions=8 path=docs\relay\adaptation-questions.md
+WRITE adaptation-answers.template.json path=docs\relay\adaptation-answers.template.json
+WARN adaptation_defaults_unconfirmed ask_the_user_before_starting_the_chain packet=docs\relay\adaptation-questions.md
+AGENTS action=replaced reason=n/a before=[bytes=138403 sha16=3697DCE10B867397] after=[bytes=139657 sha16=AECA40E6C78CC6A6] bom=False
+WRITE relay-runtime.json bytes=824 mode=session_tool
+WRITE ACTIVATION-PROMPT.txt bytes=7612
+LEDGER exists left_untouched bytes=101119
+ASCII_CHECK file=relay-lock.ps1 non_ascii=0 bom=False bytes=25728
+ASCII_CHECK file=start-relay.ps1 non_ascii=0 bom=False bytes=64019
+ASCII_CHECK file=relay-ledger.ps1 non_ascii=0 bom=False bytes=45524
+ASCII_CHECK file=relay-spawn.ps1 non_ascii=0 bom=False bytes=30325
+AGENTS_MARKERS begin=1 end=1
+LOCK_STATUS exit=0 line=LOCK_FREE path=F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\.relay.lock
+WARN dryrun_gate_refused exit=3 (a chain is already running / ledger blocked or exhausted) artifact=F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\install-dryrun.txt
+INSTALL_VERDICT=PASS
+ADAPTATION_STATUS=pending
+ADAPTATION_SOURCE=defaults
+ADAPTATION_DOC=docs\RELAY-ADAPTATION.md
+ADAPTATION_QUESTIONS=docs\relay\adaptation-questions.md
+INSTALL_REPORT=F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\install-report.md
+ACTIVATION_PROMPT=F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\ACTIVATION-PROMPT.txt
+INSTALL_RUNTIME=mcode
+WARN_COUNT=3

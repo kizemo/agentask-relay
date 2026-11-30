@@ -1,0 +1,5 @@
+{
+  "notes_append": [
+    "2026-11-27 controller session 133d8cc8-b2a0-462f-86ef-ac67932c0d74 executed stage 1 directly (run179 diff backfill, commit 0ed4eed); ledger current_stage=2. The pending desktop proposal titled relay-01of06-stage1-l1-diff is STALE (stage 1 already done) and must not be approved/run; the continuation is relay-02of06 (stage 2: batch-export progress UI)."
+  ]
+}

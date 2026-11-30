@@ -1,0 +1,12 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "l1": "run182 = 3072 PASS / 4 FAIL / 3 SKIP (107 suites); diff vs run181 3065/4/2 -> +7 PASS, zero new red (phase95 +8 new assertions; phase96 one PASS->SKIP env jitter)",
+    "gates": "typecheck 0; build 0; pure-fn selftest 16/16; phase95-e2e 358/0/1; run182 zero new red",
+    "commit": "f9a0967 feat(workbench) + 79c7f69 docs(phase148)"
+  },
+  "bump_current_stage": true,
+  "notes_append": [
+    "stage1 done 2026-11-27 (phase148): tab drag-sort shipped; run182 3072/4/3 vs run181 3065/4/2 zero new red; commits f9a0967 + 79c7f69"
+  ]
+}

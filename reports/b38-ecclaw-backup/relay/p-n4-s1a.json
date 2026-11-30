@@ -1,0 +1,15 @@
+{
+  "append_stage": {
+    "id": 1,
+    "title": "stage 1 C2 evidence re-check and scope ruling (zero product-code change)",
+    "status": "in_progress",
+    "deliverable": "docs\\relay\\stage-1-c2-inventory.md",
+    "acceptance": "dabi give-way source re-probed with fresh offsets; --group-preview-left/right semantics ruled; single-tab vs whole-group give-way mechanism ruled; ecclaw drag channels and styles re-verified; stage2 scope and write set fixed; product code untouched; pnpm typecheck/build exit 0; L1 not run (baseline run183 reused)",
+    "session_id": "a23d7a0cb4c085ecc"
+  },
+  "sessions_append": ["a23d7a0cb4c085ecc"],
+  "notes_append": [
+    "stage1 c2 dispatched as worker sub-session a23d7a0cb4c085ecc by the controller session 88544396 (desktop CreateSession stayed in state=review for two consecutive chains => plan-relay-next4.md rule 15: controller dispatches worker sub-sessions directly, no duplicate CreateSession).",
+    "stage1 c2 write set = docs/relay/stage-1-c2-inventory.md only; all probe scratch under C:/Temp/ecclaw-verify/; no git write ops by the worker (controller commits)."
+  ]
+}

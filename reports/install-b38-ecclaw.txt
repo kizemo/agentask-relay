@@ -1,0 +1,39 @@
+REPO root=F:\soft\00selfmade\ecclaw
+REPO name=ecclaw
+REPO head=68fca40
+RUNTIME name=cc-haha spawn_template=ACTIVATION-SPAWN-cc-haha.md
+WARN plan_doc_ambiguous candidates=5 fallback=docs\plan-relay.md
+PLAN doc=docs\plan-relay.md created=True
+COPY relay-lock.ps1 bytes=25728 sha16=E6720164D93E2027
+COPY start-relay.ps1 bytes=64019 sha16=C6855ACFB4B90D8A
+COPY relay-ledger.ps1 bytes=45524 sha16=C8E393FC848C3D38
+COPY relay-spawn.ps1 bytes=30325 sha16=D78DAA124E737BDB
+COPY AGENT-RELAY.md bytes=42594 sha16=96347932F64A48DA
+COPY RELAY-SOP.md bytes=7455 sha16=882011499729E86C
+WRITE RELAY-ADAPTATION.md replaced source=defaults bytes=6875
+ADAPT_CHECK doc=docs\RELAY-ADAPTATION.md placeholders=0 source=defaults
+WRITE adaptation-questions.md questions=8 path=docs\relay\adaptation-questions.md
+WRITE adaptation-answers.template.json path=docs\relay\adaptation-answers.template.json
+WARN adaptation_defaults_unconfirmed ask_the_user_before_starting_the_chain packet=docs\relay\adaptation-questions.md
+AGENTS action=replaced reason=n/a before=[bytes=22155 sha16=A65E202CBD9FFF03] after=[bytes=23384 sha16=723A9786C8061639] bom=False
+CLAUDE action=appended reason=n/a before=[bytes=85 sha16=A1D20CEA40EFC66D] after=[bytes=5081 sha16=663BB6FFA431D0EA] bom=False
+WRITE relay-runtime.json bytes=1015 mode=cli_driver
+WRITE ACTIVATION-PROMPT.txt bytes=6507
+LEDGER exists left_untouched bytes=6039
+ASCII_CHECK file=relay-lock.ps1 non_ascii=0 bom=False bytes=25728
+ASCII_CHECK file=start-relay.ps1 non_ascii=0 bom=False bytes=64019
+ASCII_CHECK file=relay-ledger.ps1 non_ascii=0 bom=False bytes=45524
+ASCII_CHECK file=relay-spawn.ps1 non_ascii=0 bom=False bytes=30325
+AGENTS_MARKERS begin=1 end=1
+CLAUDE_MARKERS begin=1 end=1
+LOCK_STATUS exit=0 line=LOCK_STATE state=STALE holder=start-relay:141196 prev_holder= stage=1 age_s=34150 ttl_s=1800 path=F:\soft\00selfmade\ecclaw\docs\relay\.relay.lock
+DRYRUN exit=0 verdict=OK artifact=F:\soft\00selfmade\ecclaw\docs\relay\install-dryrun.txt
+INSTALL_VERDICT=PASS
+ADAPTATION_STATUS=pending
+ADAPTATION_SOURCE=defaults
+ADAPTATION_DOC=docs\RELAY-ADAPTATION.md
+ADAPTATION_QUESTIONS=docs\relay\adaptation-questions.md
+INSTALL_REPORT=F:\soft\00selfmade\ecclaw\docs\relay\install-report.md
+ACTIVATION_PROMPT=F:\soft\00selfmade\ecclaw\docs\relay\ACTIVATION-PROMPT.txt
+INSTALL_RUNTIME=cc-haha
+WARN_COUNT=2

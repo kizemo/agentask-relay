@@ -14,6 +14,11 @@
     claude-code  Claude Code; rules go to BOTH AGENTS.md and CLAUDE.md (a CLAUDE.md in the
                  repo shadows AGENTS.md, so the block would never be read); the next link
                  is a headless `claude -p`
+    cc-haha      Claude Code Haha (the Claude Code desktop client); rules go to BOTH
+                 AGENTS.md and CLAUDE.md, like claude-code; the next link is a headless
+                 `claude -p` through the cc-haha CLI. Its CreateSession tool exists only
+                 in the main session, always answers with state "review" and waits for a
+                 human to confirm, so it must never be used to advance the chain
     openclaw     OpenClaw, AGENTS.md must sit in the agent workspace root; the next link
                  is spawned with the sessions_spawn tool
 
@@ -46,6 +51,11 @@ param(
   # of the documented exit 2 with a verdict line.
   [string]$MaxStages = '6',
   [string]$WorkspaceDir = '',
+  # The exact workspace_dir of the project row the chain has to live in, copied
+  # byte for byte (case included) out of one row of the project list. It is
+  # stored in docs\relay\host-project.txt and read back by the launcher, which
+  # refuses to start a chain that would land in a different project row.
+  [string]$HostProject = '',
   [string]$TtlSeconds = '1800',
   [string]$Runtime = 'mcode',
   [string]$AnswersFile = '',
@@ -506,10 +516,33 @@ function Write-AdaptationQuestionPacket {
 # The runtime decides two things: which instruction files carry the managed rule
 # block, and how the next link is started. An unknown runtime is a loud failure,
 # never a silent fallback to the default.
-$knownRuntimes = @('mcode', 'claude-code', 'codex', 'openclaw')
+$knownRuntimes = @('mcode', 'claude-code', 'codex', 'openclaw', 'cc-haha')
 if ($knownRuntimes -notcontains $Runtime) {
   Write-Host ("FAIL reason=runtime_unsupported runtime=" + $Runtime + " known=" + ($knownRuntimes -join ','))
   exit 2
+}
+# A cc-haha desktop client on this machine changes the default: the kit has to be
+# installed with -Runtime cc-haha, because that client has no session tool a
+# chain can use on its own. The hint is a warning and not a failure: the
+# installer cannot know in which project the chain will run.
+$ccHahaHere = $false
+try {
+  $profileDirs = @($env:HOME, ([string]$env:HOMEDRIVE + [string]$env:HOMEPATH))
+  $appDataDir = [Environment]::GetFolderPath('ApplicationData')
+  if (-not [string]::IsNullOrWhiteSpace([string]$appDataDir)) {
+    $profileDirs += (Split-Path -Parent (Split-Path -Parent $appDataDir))
+  }
+  foreach ($profileDir in $profileDirs) {
+    if ([string]::IsNullOrWhiteSpace([string]$profileDir)) { continue }
+    if (Test-Path -LiteralPath (Join-Path $profileDir '.local\bin\claude-haha.cmd')) { $ccHahaHere = $true }
+  }
+  foreach ($pfDir in @([Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
+    if ([string]::IsNullOrWhiteSpace([string]$pfDir)) { continue }
+    if (Test-Path -LiteralPath (Join-Path $pfDir 'Claude Code Haha')) { $ccHahaHere = $true }
+  }
+} catch { $ccHahaHere = $false }
+if ($ccHahaHere -and $Runtime -eq 'mcode') {
+  Write-Host 'WARN reason=cc_haha_present runtime=mcode hint=if_this_project_runs_in_Claude_Code_Haha_install_it_with_-Runtime_cc-haha'
 }
 $spawnTplPath = Join-Path $templateDir ('ACTIVATION-SPAWN-' + $Runtime + '.md')
 if (-not (Test-Path -LiteralPath $spawnTplPath -PathType Leaf)) {
@@ -647,6 +680,24 @@ if (Test-Path -LiteralPath (Join-Path $templateDir 'RELAY-SOP.md')) {
   Install-File -Src (Join-Path $templateDir 'RELAY-SOP.md') -Dst $sopPath -Label 'RELAY-SOP.md' | Out-Null
 }
 
+# --- 4b. expected host project (B38) ------------------------------------------
+# The host files a session under the project whose workspace_dir matches the
+# session directory EXACTLY, and inserts a NEW project row when the value does
+# not match. The launcher owns that value, so the installer records what the
+# operator expects: a verbatim workspace_dir of one row of the project list.
+# The value is stored byte for byte - never resolved, never case folded -
+# because the project rows are keyed by the exact string, case included.
+if (-not [string]::IsNullOrWhiteSpace($HostProject)) {
+  $hostProjectText = $HostProject.Trim()
+  if (-not ($hostProjectText -match '^[A-Za-z]:[\\/]|^\\\\')) {
+    Write-Host "FAIL reason=host_project_not_absolute value=$hostProjectText hint=copy_the_workspace_dir_of_one_project_list_row_verbatim"
+    exit 2
+  }
+  $hostProjectPath = Join-Path $relayDir 'host-project.txt'
+  Write-Utf8NoBom -Path $hostProjectPath -Content ($hostProjectText + "`n")
+  Log "WRITE host-project.txt bytes=$((Get-Item -LiteralPath $hostProjectPath).Length) value=$hostProjectText"
+}
+
 # --- 5. plan doc (only when it is ours to create) ----------------------------
 $planPath = Join-Path $repo $planRel
 if ($planWillBeCreated -and -not (Test-Path -LiteralPath $planPath)) {
@@ -682,7 +733,7 @@ This plan doc is the source of truth that each stage of the chain reads.
 # installed while the chain never starts. Hence claude-code writes both files.
 $ruleTargets = New-Object System.Collections.Generic.List[object]
 $ruleTargets.Add([pscustomobject]@{ Path = (Join-Path $repo 'AGENTS.md'); Label = 'AGENTS'; Markers = 'AGENTS_MARKERS' })
-if ($Runtime -eq 'claude-code') {
+if ($Runtime -eq 'claude-code' -or $Runtime -eq 'cc-haha') {
   $ruleTargets.Add([pscustomobject]@{ Path = (Join-Path $repo 'CLAUDE.md'); Label = 'CLAUDE'; Markers = 'CLAUDE_MARKERS' })
 }
 $ruleFilesText = (($ruleTargets | ForEach-Object { Split-Path -Leaf $_.Path }) -join ', ')
@@ -982,7 +1033,7 @@ foreach ($t in $ruleTargets) {
 # path: {REPO} is replaced with the launcher's own repo root when the prompt is built.
 $descriptorPath = Join-Path $relayDir 'relay-runtime.json'
 $nextLinkMode = 'session_tool'
-if ($Runtime -eq 'claude-code' -or $Runtime -eq 'codex') { $nextLinkMode = 'cli_driver' }
+if ($Runtime -eq 'claude-code' -or $Runtime -eq 'codex' -or $Runtime -eq 'cc-haha') { $nextLinkMode = 'cli_driver' }
 elseif ($Runtime -eq 'openclaw') { $nextLinkMode = 'sessions_spawn_tool' }
 $descriptor = [ordered]@{
   runtime        = $Runtime

@@ -1,0 +1,8 @@
+{
+  "next_session_id": "7d20641c-3298-49ce-83eb-86437e6d0c48",
+  "notes_append": [
+    "2026-11-27 next link started: relay-03of06-stage3-psd-video-probe = session 7d20641c-3298-49ce-83eb-86437e6d0c48; lock adopted (LOCK_ADOPTED prev=9a405849-...).",
+    "2026-11-27 harness pitfall: CreateSession launch reported 'Timed out waiting for enqueue_session_message response' twice (sessions c811803d / 7d20641c both state=failed). Workaround that worked: keep the created session id and wake it with SendSessionMessage - the session then reaches state=running and consumes the brief. Retry with a shorter prompt pointed at docs\\relay\\next-relay-prompt.txt also failed the same way, so it is a first-message delivery timeout, not a payload-size limit.",
+    "2026-11-27 ledger gate pitfall: stage_done REFUSES a stage id that is not yet in the ledger (exit 3 reason=stage_not_found). Correct order is two commits: (1) append_stage with status=in_progress, (2) stage_done + stage_fields + bump_current_stage + sessions_append + notes_append + ledger_docs_append."
+  ]
+}

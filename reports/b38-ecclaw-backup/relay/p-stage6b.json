@@ -1,0 +1,18 @@
+{
+  "stage_done": 6,
+  "stage_fields": {
+    "result": "Chain closed. Relay chain (relay-port) ran all 6 links: stage1 run179 L1 diff backfill, stage2 canvas batch-export completion summary card (phase139), stage3 canvas PSD/video export probe = NOT-started (phase140, zero product change), stage4 workbench vertical tab strip (phase141), stage5 full L1 diff run180, stage6 closeout and hand-off. Stage 6 deliverables = final handoff + pointer prompt + stage record + README 5.147 + task.md closeout section; zero product code changes, zero new dependencies, no suite run. Adopted L1 baseline unchanged: run180 = 3002 PASS / 4 FAIL / 3 SKIP over 107 suites; red suites phase89 19/1, phase3r 29/2, phase4s 37/1 (identical to run179); rc=1-without-FAIL trio login-state / poll-subscribe / whitelist unchanged; SKIP set unchanged (phase95 1, phase96 2). Next work round is phase142, started from prompt-ecclaw-phase142-next.md.",
+    "docs_backfill": "README 5.147, task.md status line + closeout section, docs/relay/stage-6-closeout.md, handoff-ecclaw-phase141-final-2026-11-27.md, prompt-ecclaw-phase142-next.md"
+  },
+  "set_status": "done",
+  "sessions_append": [
+    "c837bb02-fbdf-4759-8c49-42d1d3b6f4dc"
+  ],
+  "notes_append": [
+    "2026-11-27 stage 6 done: relay chain closed with status=done, current_stage=6, max_stages=6, stages 1-6 all done. Written: handoff-ecclaw-phase141-final-2026-11-27.md (final hand-off), prompt-ecclaw-phase142-next.md (pointer only, under 30 lines), docs/relay/stage-6-closeout.md (stage record), README 5.147, task.md status line + closeout section. Stage 6 changed no product code, added no dependency and ran no suite; the adopted L1 baseline stays run180 = 3002 PASS / 4 FAIL / 3 SKIP. Chain note: stage 6 ran inside the stage-5 session c837bb02-fbdf-4759-8c49-42d1d3b6f4dc because the desktop CreateSession for relay-06of06-closeout-handoff only produced a pending model-allocation card (state=review) and the chain is unattended; see the previous note for the full reasoning. next_session_id still points at that session id because the gate only writes the key when a patch supplies a non-empty value.",
+    "2026-11-27 chain closed - do NOT approve any pending relay-06of06 card in the desktop session panel: the closeout is already done (status=done, stage 6 recorded). A late stage-6 link would duplicate the write set and would have to abort on the status check."
+  ],
+  "ledger_docs_append": [
+    "docs/relay/stage-6-closeout.md"
+  ]
+}

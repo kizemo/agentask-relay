@@ -1,0 +1,14 @@
+{
+  "stage_done": 3,
+  "stage_fields": {
+    "gates": "typecheck 0; build 0 (re-run in the main checkout, C:/Temp/ecclaw-verify/stage3-gates.log); zero suite runs (zero product code change); zero new dependencies; zero new suite files; phase3s and phase3q not run",
+    "result": "Chain closed: stage1 phase148 workbench tab drag-sort, stage2 assertion refresh (run183 cleared the 4 inherited reds), stage3 phase149 closeout and hand-off. Adopted L1 baseline run183 = 3076 PASS / 0 FAIL / 3 SKIP over 107 suites (run182 3072/4/3, zero new red). Stage 3 gates: typecheck 0, build 0, zero suite runs, zero product code change. Deliverables: docs/relay/stage-3-closeout.md, handoff-ecclaw-phase149-final-2026-11-28.md, docs/plan-relay-next2.md (next chain: workbench tab sort line closeout, 4 rings), README 5.154, task.md phase149 section. Ledger closed in two CAS segments through relay-ledger.ps1; terminal state status=done, current_stage=4, stages 1-3 all done."
+  },
+  "bump_current_stage": true,
+  "set_status": "done",
+  "notes_append": [
+    "2026-11-28 stage3 (phase149) closeout delivered: chain status=done, current_stage=4, max_stages=4, stages 1-3 all done. The plan doc declares only 3 stages while max_stages=4 came from the launcher -MaxStages value, so the completion signal used is stop condition 1 (all acceptance criteria closed and gate green). max_stages was NOT raised (AGENTS.md forbids an agent from lengthening it).",
+    "2026-11-28 the two blocked_on entries are factually closed but cannot be pruned (the ledger is append-only): (1) the stage2 dispatch was blocked by the quota gate - stage 2 was later executed and stages[2].status=done; (2) the human action to set status=running and dispatch stage 3 - the scheduled task dispatched this ring explicitly (workdir, stage number and deliverables all named), which counts as a human release. status=running was never fabricated; relay-ledger.ps1 rejects it by design.",
+    "2026-11-28 the next round is a NEW chain started by a human: archive the ledger (Move-Item docs/relay.json docs/relay/ledger-archive-2026-11-28-phase148chain.json - move, not copy, because start-relay.ps1 only bootstraps when the ledger file is absent), then run docs/relay/start-relay.ps1 with -PlanDoc docs/plan-relay-next2.md. Next chain stage 1 = evidence gathering only (dabi group-drag UI surface, whether the panel session persists tab order, the drag insertion line), zero product code."
+  ]
+}
