@@ -3435,3 +3435,97 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\agentask-relay
 **commit#2**：本补记＋MANIFEST 刷新＋留证 json（hash 见收口回答与 git log）。
 
 **仍悬置（更新）**：② 已闭合（7a20215 已推送＋GitHub 侧信息已补）；余 ① filemanager 旧台账归档批准（起新链前置）；④ cc-haha 多环真链（花钱，人工验收点）。新增 ⑤ profile 编辑裁决：FIG.06 media-to-doc（仓库已删）与 loop-engineering 技能表行（仓库转私有）是否整体撤下。
+
+### B38 补记7（2026-11-30 「裸 adopt」旧话术全面改 permit 闸门：22 处修复＋9 新断言，selftest 597/0，双技能根已发布）
+
+**背景与裁决**：B38（补记3~6）把锁升级为 prespawn/permit 闸门后，block/SKILL/协议/各运行时 shard/部署文档仍残留「拿到 session_id 立刻 `-Action adopt`」的旧话术（裸 adopt：无 permit、不带 `-Nonce`），照抄会被现代锁拒绝（`LOCK_REFUSED reason=permit_required / nonce_required`）。补记6 留证 §4 已把 block 旧话登记为待修。裁决：根因明确＋可逆＋有判别性测试 ⇒ 直接修、不发问卷（用户偏好 2026-10-14）；问卷只留 ①④⑤ 三个人工验收点。
+
+**做了什么**：
+
+1. 22 处精确替换（TEMP 一次性补丁脚本 `E:\Users\Duanyi\AppData\Local\Temp\relay-b38a7-patch.ps1`，逐处计数=1、预检残留裸 adopt=0、PATCH_EXIT=0）：`tool\templates\AGENTS-RELAY-BLOCK.md` A.4/B.9 改 permit 闸门；`tool\SKILL.md` 7 处（标题/运行时表补 cc-haha、openclaw 行改手动 permit 闸门、锁转交唯一路、起链四步、CLI 示例改 prespawn+verify 两行、注释补 cc-haha）；`protocol\AGENT-RELAY.md` 两处旧话改 permit 口径＋补回缺失的 §10.7（PRE-SPAWN GATE）节；`tool\templates\ACTIVATION-SPAWN-openclaw.md` 改 verify＋文末补 PRE-SPAWN GATE 节（全篇零 adopt）；`ACTIVATION-SPAWN-cc-haha.md` / `ACTIVATION-SPAWN-claude-code.md` / `ACTIVATION-SPAWN-codex.md` 三 shard STEP 3 手动兜底改「先 prespawn -Stage 0，再 adopt 带 -Nonce」；`tool\references\deployment-openclaw.md` 第 4 步与 §6.5 改 permit 闸门；`tool\templates\relay-lock.ps1` 帮助示例补 `-Nonce <nonce from SPAWN_PERMIT>`。CLI 驱动内部 prespawn→adopt+nonce 路径本就现代，保留不动。
+2. 镜像同步（硬不变式）：`device\relay-lock.ps1` ↔ `tool\templates\relay-lock.ps1`、`protocol\AGENT-RELAY.md` ↔ `tool\templates\AGENT-RELAY.md` 逐字一致（selftest f5/b32 断言全绿）。
+3. `scripts\selftest.ps1` 新增 9 条 b38a7 断言（行规则：凡含 `-Action adopt` 的行必带 `-Nonce`；openclaw shard 零 adopt；协议 §10.7 存在；block permit 三要素；lock 帮助示例带 nonce），总断言 588→597。
+
+**证据（全部盘上回读）**：
+
+- selftest 真跑：后台任务 `bg_f0a00fc5-9ad5-4e1d-8453-334a88c707ee` succeeded / exited with code 0；`14:35:52 SUITE_END pass=597 fail=0 root=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261130-142933`；SELFTEST_EXIT=0（wrapper stdout）。运行期间未编辑 tool\ 与工作区文件。
+- raw 留证 `F:\soft\00selfmade\agentask-relay\tool\references\selftest-2026-11-30-b38-addendum7.txt`：69040 B、cr=0、CASE_PASS=597 / CASE_FAIL=0 / b38a7_pass=9。
+- 留证 md `F:\soft\00selfmade\agentask-relay\tool\references\selftest-2026-11-30-b38-addendum7.md`（6020 B，§0修了什么/§1运行/§2判据/§3结果/§4已验证推断未验证/§5工具坑）。
+- 鉴别力（b31l 块坏样本真被拒，自 txt 回读）：verify 无 nonce→exit=6 PERMIT_INVALID nonce_required；adopt 无 permit→exit=3 LOCK_REFUSED permit_required；adopt 无 nonce→exit=3 LOCK_REFUSED nonce_required；adopt 带 nonce→exit=0 LOCK_ADOPTED nonce=e293515c27e34ea9。
+- publish：`scripts\publish-relay.ps1 -Direction publish` PUBLISH_EXIT=0、STATUS=OK fail=0 warn=2（仅 examples SNAPSHOT_DRIFT，家规8 预期）；双根＝`E:\Users\Duanyi\.minimax\.minimax\skills\agentask-relay`＋`C:\Users\Duanyi\.claude\skills\agentask-relay`（mirror_in_sync files=115）；新留证 md/txt 已随 references 同步进双根。
+- refresh-manifest：首跑 FILE_COUNT=399 ENTRY_COUNT=399 INVARIANT_OK=True BOM_FILES=0 PS1_NON_ASCII_FILES=0 MD_TXT_CR_TOTAL=0 verdict=PASS，CHANGE_COUNT=14（12 件既有文件变更＋2 件新留证）；本补记落盘后作为全轮最后一步再跑一次复核（FILE_COUNT 不变）。
+
+**已验证 / 推断 / 未验证**：已验证＝上述全部（本轮盘上回读）；推断＝新话术与启动器 prompt 字面量一致（b31 锚断言全绿背书，未逐字人工比对全部运行时）；未验证＝cc-haha 多环真链（问卷④）、filemanager 旧台账归档（问卷①）、kizemo-profile 死链裁决（问卷⑤）。问卷 `ask_8fd0ee4ba9b0e23bf7d14ea3` 三答未回，不阻塞本仓修复收口。
+
+**仍悬置（更新）**：① filemanager 旧台账归档批准（起新链前置；kit 已装 B38 版、台账未动 101119 B、LOCK_FREE；起新链尚差三前置：旧台账 done/耗尽⇒dry-run exit=3、适配包 pending 须用户确认、计划文档歧义 candidates=39 须显式 -Target/-PlanDoc）；④ cc-haha 多环真链（花真额度，人工验收点）；⑤ kizemo-profile README 两处死链（FIG.06 media-to-doc 仓库已删、loop-engineering 技能表行仓库转私有）是否撤下并推送。新增候选：⑥ README 两件套（README.md / README.zh-CN.md）仍写 588 口径，待同步 597（均在仓库根、不在 tool\ 下，改之不触发家规1 重跑 selftest）；⑦ 本轮全部改动未 commit/push（基线 HEAD=277b0a5；12 件既有文件修改＋2 件新留证＋本补记＋MANIFEST），待用户指示。
+
+### B38 补记8（2026-12-01 README 口径同步 597＋问卷重发；悬置⑥闭合，①④⑤⑦待裁决）
+
+**背景与授权**：用户指令「推进仍悬置事项＋再次发送之前未答的问卷」（原卡 `ask_8fd0ee4ba9b0e23bf7d14ea3`，①④⑤未回）。本轮范围＝补记7「仍悬置」清单：⑥ 直接修（明显文档口径过期、可逆、不触家规1）；①④⑤ 重发问卷；⑦（commit/push 处置）并入问卷第 4 问。不扩展到未排期后续候选。
+
+**⑥ 已闭合（盘上回读后精确替换）**：
+
+- `README.md` headline 588→597，口径改「B38 addendum 7 gate, 2026-11-30」；新增 B38 addendum 7 bullet（22 处 permit 闸门话术统一＋9 新断言，597/0）。
+- `README.zh-CN.md` 镜像同步（headline「B38 补记7 门禁，2026-11-30」＋新增补记7 条目）。
+- 历史批次数字 B36 562/0、B37 575/0、B38 588/0 原样保留（历史事实；不批量替换，B38 工具坑教训）。
+- 597 基线出处：补记7 真跑 raw 留证 `tool\references\selftest-2026-11-30-b38-addendum7.txt` 第 702 行 `14:35:52 SUITE_END pass=597 fail=0`（本轮 grep 盘上回读）。
+- **未重跑 selftest 的理由**：本轮只改 README×2＋HANDOFF（仓库根），`tool\`/`device\` 零改动（grep 实证 tool\SKILL.md 无 588/597 字样）⇒ 家规1 触发条件不满足（先例：补记6）。
+
+**filemanager 台账现状（本轮盘上回读，问卷①事实基础）**：`F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay.json`＝101119 B、sha16=c02045cbf3eb535b、LastWrite=2026-11-30 01:31:58（与补记7「台账未动」一致）。顶层 status=done（行243）、current_stage=9/max_stages=9、9 个 stage 全 done、next_session_id=mvs_ac271bcb3a1f49c39316356936101f23。blocked_on 里「stage8 环额度耗尽 42212」是历史残留（该环后续已重开并完成，非当前阻塞）；记忆摘要「running 5/9」属链中旧快照，以盘上为准。起新链仍差三前置（归档批准＋适配包确认＋显式 -Target/-PlanDoc），本会话不代起链。
+
+**问卷重发（async，新卡 `ask_c4a9502605fdc7a0ca177fb1`，4 问）**：① filemanager 旧台账归档批准（推荐批准：移动保存、内容不改、可逆）；④ cc-haha 多环真链（推荐暂不跑：花真额度，且 filemanager 曾因额度耗尽死环）；⑤ kizemo-profile 两处死链（推荐都撤下并推送）；⑦ 本仓未提交变更 commit/push（推荐 commit＋push，CI 自动跑 597 套件）。新卡取代原卡 `ask_8fd0ee4ba9b0e23bf7d14ea3`；答案异步到达后再执行对应动作（归档＝移动保存；push＝对外写动作，仅按批准逐项执行）。
+
+**git 基线（盘上回读）**：HEAD=277b0a5＝origin/main（`git log origin/main..HEAD` 为空，补记6 commit#2 已在远端，无未推送提交）；本轮改动前工作树 14 M＋2 ??（补记7 变更），本轮新增 README×2 修改与 HANDOFF/MANIFEST 更新。
+
+**收口门禁（盘上回读，2026-12-01）**：本轮只改 README.md / README.zh-CN.md / HANDOFF.md，`tool\` 与 `device\` 零改动 ⇒ 家规 1 不触发、未重跑 selftest（597/0 留证仍为 `tool\references\selftest-2026-11-30-b38-addendum7.md` / `.txt`，SUITE_END 在 txt 第 702 行）。① `publish-relay.ps1 -Direction verify -SkillRoot E:\Users\Duanyi\.minimax\.minimax\skills\agentask-relay`：**EXIT=0，STATUS=OK fail=0 warn=2**——硬不变式 device↔templates 5 件逐字一致、tool↔全局 skill 四树 126 件 tracked 全 SYNC；warn 仅为 `examples\practilog\docs\relay\` 的 start-relay.ps1 / relay-lock.ps1 SNAPSHOT_DRIFT（软不变式，历史留证按家规 8 不同步）。② `refresh-manifest.ps1` 首跑：**EXIT=0 verdict=PASS**，FILE_COUNT=399 / ENTRY_COUNT=399 / CHANGE_COUNT=3（HANDOFF.md、README.md 16608→16865 B、README.zh-CN.md 15210→15432 B）/ MD_TXT_CR_TOTAL=0 / BOM_FILES=0 / PS1_NON_ASCII_FILES=0 / MANIFEST_BYTES=27148。③ git 回读：工作树 **16 M＋2 ??＝18 件**，HEAD=`277b0a5`（＝origin/main，无未推送提交）。本门禁段补写后，作为**全轮最后一步**再跑一次 `refresh-manifest.ps1` 复核（预期 FILE_COUNT 仍 399、CHANGE_COUNT=1＝HANDOFF.md），末跑实测数字以本轮收口回答为准。
+
+**仍悬置（更新）**：⑥ 已闭合（README 两件套同步 597）；余 ①④⑤⑦ 待新问卷裁决。
+
+### B38 补记9（2026-12-01 问卷投递 bug 定案：async 卡「服务端接受 ≠ 送达」；改用回答正文纯文本送达 ①④⑤⑦）
+
+**背景**：用户报告「你所说的问卷，在会话中都没有收到」，要求查因并修复。涉及原卡 `ask_8fd0ee4ba9b0e23bf7d14ea3`（补记7）与重发卡 `ask_c4a9502605fdc7a0ca177fb1`（补记8）。
+
+**盘上取证（本会话 v2 转录直读，node 抽 messages.jsonl＋g0＋g1）**：
+- 重发卡：g1 有服务端返回 `isError=false`、`response_mode=async`、`step_count=4`、`answered=false`、`waiting_for_user=false` ⇒ 服务端确实接受为 async 问题；但该轮随即结束并被压缩，卡片未在用户界面存活。
+- 原卡：其 id 在 g0/摘要中仅以文字叙述出现；messages.jsonl＋g0＋g1 全转录无任何 ask_user 真实调用/返回（g0 `askCalls=0 askResults=0`）⇒ 原卡从未真正执行，只是文字里声称发了。
+- 本会话目录无 `display.jsonl`，产物侧无法证明客户端渲染；结合用户「两张都没收到」。
+
+**根因裁决**：async 问卷卡「服务端接受 ≠ 送达用户界面」；在「发出后该轮即结束/将被压缩」的时机发 async 卡不可靠，第一张甚至未真正发出。属宿主侧投递/渲染问题，本会话无法改宿主应用（activeDataDir 自身状态只读）。
+
+**修复（本会话可控）**：不再发第三张卡；改用回答正文纯文本直接列出 ①④⑤⑦ 四项裁决＋推荐，用户输入框回复即送达（该通道必达）。四项仍悬置、未执行任何写动作。
+
+**工具坑（供后续接力会话）**：勿在「发出后该轮即结束/将被压缩」的时机发 async `ask_user` 卡——服务端 `isError=false` 只证明接受、不证明用户收到。需要用户裁决且本轮无后续独立工作时，优先把问题写进回答正文（必达）；发卡的「成功返回」不能当送达证据，判送达须有用户可见/已答的独立证据。
+
+**仍悬置（不变）**：①④⑤⑦ 待用户裁决（本轮已用纯文本送达）；⑥ 已闭合。
+
+### B43（2026-12-08 重复起链缺陷修复：在飞台账闸门）
+
+**背景**：ecclaw 项目移交诊断报告 `reports\duplicate-respawn-bug-report-2026-12-08.md`（2026-12-08）报告「重复起链」缺陷：同一阶段被起了两个会话并存（flowmind `8b2347a1`：同 stage 两次起环并存 50 分钟、管道挂死、孤儿 12 小时不退）。根因面：现有四道闸门全在**写集**一侧（原子锁 / 台账闸门 / 写集指纹 / 回写 CAS），**起环本身没有幂等键** —— CLI 驱动每次起环都新领一张 permit（permit 只在「同一张用两次」时才失效），`relay-lock.ps1` 的 prespawn 六条拒绝路径没有一条问「上一实例还活着吗」，`.jobs.json` 是自报登记而 CLI 链路从不登记。
+
+**报告两处与真源码不符（已核实纠正）**：① P0-5 称「`--max-turns` 探测只在 claude-code 分支」—— 实际探测在 `$isClaudeCli` 分支内，cc-haha 同样覆盖；真正的缺口是默认 `MaxTurns=0`（无上限）。② 报告隐含「锁被释放」的前提在 foreground 模式不成立：`&` 调用返回即子进程已死，宿主杀包装壳时代码不执行 ⇒ 锁不会释放。
+
+**裁决**：只做**最小可判定的机械闸门**（P0-C 幂等键 + 在飞台账 + 起手落盘 + 流式证据 + 只在子进程真死时释放锁），**不做**报告里风险最高、需改执行模型的后台/脱离式重写（方案 A/B 的进程树回收、P1 background 模式）—— 「只有文案没有闸门＝没修」要求真实机械拒起，而 background 模式会改 `exit 0` 语义（协议 §7.3 要求先 opt-in 一版）。
+
+**实施（真源 `tool\templates\`，`device\` 逐字镜像）**：
+1. `relay-lock.ps1`（+242 行）：`-Action` 新增 4 个 ⇒ 共 **16 个**合法值；新增在飞台账 `docs\relay\.spawn-inflight.json`、原子 claim 锁 `.spawn-inflight.lock`（>60 s 视为死驱动遗留）、`$inflightStaleSeconds=1800`；新函数 `Get-InflightDoc` / `Save-InflightDoc` / `Get-AttemptStage` / `Test-AttemptLive` / `Find-BlockingAttempt` / `Get-BlockingReason`；`gate-status` 追加 `GATE_INFLIGHT live=<n> pid=<pid> path=…`。
+2. `relay-spawn.ps1`（+161 行）：新增 `[int]$Stage = 0`；**§2a-bis 在飞闸门** —— 构造/启动任何进程**之前**先调 `relay-lock.ps1 -Action inflight-claim`（干跑改 `inflight-check`），被拒 ⇒ 打印 `SPAWN_GATE <锁输出>` + `FAIL reason=stage_already_spawned[_stale]` ⇒ **exit 3，一个进程都不起**；幂等键**双键**＝阶段号 + session id，阶段号三级回退（`-Stage` 参数 > prompt 头 `RELAY_STAGE=<n>` > 台账 `current_stage`），打印 `SPAWN_STAGE stage=… source=…`；证据文件名 stem 改用 `$inflightSessionId`；**6 处退出路径补 `Close-Attempt`**（settings 写失败 / lock_script_missing×2 / prespawn 失败 / permit nonce 缺失 / adopt 失败×2 / runtime_cli_missing / session_id_not_found / 成功路径 `finished`）；证据文件头 `SPAWN_INFLIGHT attempt=… stage=… sid=… runtime=… started_at=…` + `SPAWN_COMMAND …`，尾注 `SPAWN_EXIT code=… ended_at=…`。
+3. `protocol\AGENT-RELAY.md`：§11 修正错误断言（permit 只在「同一张用两次」时失效；挡住重复起环的是在飞台账 §15）；§12.1 同步；§10.4 补在飞闸门与 exit 3 语义；**新增 §15「在飞台账（B43）」**。`tool\templates\AGENT-RELAY.md` 逐字同步。
+4. 文档口径：`tool\SKILL.md` 6 处（L17 起环驱动行补 B43 闸门 / L156 退出码补「在飞台账拒绝重复起环 ⇒ exit 3」/ L158 「12 个合法值」→ **16 个** ＋ 4 个 inflight 动作语义 / L172 「四道并发闸门」→ **五道并发闸门** ＋ 新增第 5 条）、`AGENTS.md` L10、`README.md` L46（Four gates → Five gates）、`README.zh-CN.md` L43（四道 → 五道）。
+
+**判据与契约**：
+- 锁：`SPAWN_INFLIGHT none stage=… sid=… path=…`（exit 0）/ `SPAWN_REFUSED reason=stage_already_spawned|session_already_spawned …`（exit 5）/ `SPAWN_INFLIGHT stale … hint=the_previous_attempt_is_not_alive_but_it_was_not_closed_clear_it_with_-Action_inflight-clear`（exit 3）/ `SPAWN_INFLIGHT_CLAIMED …`（exit 0）/ `SPAWN_INFLIGHT_RECORDED …`（exit 0）/ `SPAWN_INFLIGHT_CLEARED changed=…`（exit 0）/ `SPAWN_INFLIGHT_NOT_FOUND …`（exit 3）。
+- 驱动：`SPAWN_STAGE stage=… source=parameter|prompt|ledger` / `SPAWN_GATE <锁输出>` / `FAIL reason=stage_already_spawned[_stale]`（exit 3，不起进程）/ `SPAWN_INFLIGHT_CLOSED attempt=… state=…`；退出码 `0` 成功或干跑 / `2` 参数非法 / `3` CLI 不存在、运行失败、锁转交失败、**在飞台账拒起** / `4` 取不到会话 id。
+- 活判据：**不用 pid**（前台 `&` 调用拿不到子进程 pid），改用「证据文件有 `SPAWN_INFLIGHT` 头、无 `SPAWN_EXIT` 尾、mtime 在 1800 s 内」；**宁可误判陈旧（exit 3 拒起、需人工 `inflight-clear`）也绝不放行重复起环** —— 错误方向永远是「阻塞」而非「双写者」。
+
+**自测（家规 1，2026-12-08 22:25 真跑，最终轮）**：`pwsh -NoProfile -File scripts\selftest.ps1 -EvidencePath %TEMP%\b43-selftest2.txt` ⇒ **EXIT=0，SUITE_END pass=634 fail=0**（全量 634 条断言＝b43 新增 36 条 ＋ 夹具修复新增 1 条 `ephemeral_no_lock_state_in_the_toolkit_repo`）；运行根 `%TEMP%\agentask-relay-selftest\20261208-222537`，起讫 22:25:37 → 22:31:48；运行期 `scripts\selftest.ps1` 哈希未变（HASH_STABLE=True）；**REPO_POLLUTION=False**（源仓未再出现 `docs\`）；raw 留证 `tool\references\selftest-2026-12-08-b43.txt`（71910 B，LF，CR=0），摘要 `tool\references\selftest-2026-12-08-b43.md`。（首轮 22:12 的 633/0 已作废，以本轮 634/0 为准。）
+b43 判别性（好/坏样本各跑一次）：预置活 attempt 后驱动 **exit 3 ＋ stub 运行时没跑 ＋ 无 `RELAY_SPAWN_OK` ＋ 证据文件无 `SPAWN_EXIT` 尾**；对照组（无活 attempt）**exit 0 ＋ stub 真的跑了 ＋ `RELAY_SPAWN_OK`**；干跑 ⇒ exit 0 且**不落证据文件**、不执行。同一夹具跑出两种相反结果 ⇒ 判据有鉴别力。
+
+**未实施 / 未验证（不得声称已修）**：报告方案 A（background 三段式 + `relay-watch.ps1`）、P0-4（进程树回收 / 超时）、P2（ecclaw 私补三件套上游化、`-ModelFrom ledger`）；锁脚本 permit TTL 仍 300 s（人工验收点，报告 D「TTL 可配」降级为后续候选）；台账 `stages[n].spawn_attempts[]` 本轮不做（改 `relay-ledger.ps1` 有 CAS / 只追加不变式风险），审计落 `.spawn-inflight.json`（只增不删）；**未做真链实跑** —— 套件从不调用 `session_create`，真实单链激活仍是 agent 侧一步（套件结尾 `MANUAL_STEP real_session_activation` 已声明）。
+
+**本轮工具坑**：① `Find-BlockingAttempt` 循环里 `$hit` 被覆盖 ⇒ 多同阶段尝试时返回**最后一个**匹配（selftest 已覆盖单例）；② 前台 `&` 调用拿不到子进程 pid ⇒ `$inflightAttemptId` 的 pid 恒为 0，判活只能靠证据文件；③ `relay-lock.ps1` 的 4 个新 action 本轮前**零真跑验证**（PowerShell 语法 / `[ordered]` 字典的 `ConvertTo-Json -Depth 6` 与 `Read-JsonFile` 回读 / `Write-JsonAtomic` 写 `[ordered]`），本轮首次真跑全绿；④ bash 里 `Set-Location` 后再写文件被硬安全策略拦 ⇒ 一律用绝对路径；⑤ bash 内联 CJK 会被静默改码 ⇒ 中文串只能用 edit / write / grep 工具写入；⑥ `edit` 工具一次改多段大块中文易因锚点不精确失败 ⇒ 本轮改用带命中计数校验的一次性补丁脚本。
+
+**下一环候选**：① 报告方案 A（background 三段式 + `relay-watch.ps1`）与 P0-4（进程树回收 / 超时）；② 锁脚本 permit TTL 可配化（D 方案，需人工验收点批准）；③ 台账 `stages[n].spawn_attempts[]` 上线（需先给 `relay-ledger.ps1` 加 CAS 友好的追加语义）；④ `--max-turns` 探测对 cc-haha 的显式覆盖 + 默认无上限（`MaxTurns=0`）的显式化。
+
+**本轮补修（自测把锁状态写进了源仓）**：首轮自测跑完后盘上回读发现源仓出现 `docs\relay\.spawn-inflight.json`（3763 B，mtime 2026-12-08 22:21:44）。根因：`scripts\selftest.ps1` 的 case 27（ephemeral 夹具）用**工具仓里的源模板** `tool\templates\relay-spawn.ps1` 去跑临时仓库，而 `relay-lock.ps1` 按**自身所在目录**解析锁目录（`$PSScriptRoot\..\..\docs\relay`），于是锁与在飞台账落进工具源仓。**生产路径不受影响**：生产里驱动永远装在目标仓 `docs\relay\`，锁目录＝工作目录＝目标仓。修法取夹具侧（零生产风险）：case 27 改为把**逐字相同**的 `relay-spawn.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` 复制进自己的临时仓再跑，并新增判别断言 `ephemeral_no_lock_state_in_the_toolkit_repo`（修复前必红）。源仓残留目录已用可恢复删除清掉（`rm -- <repo>\docs` ⇒ mavis-trash）。二轮自测复核：634/0、REPO_POLLUTION=False、`ephemeral_no_lock_state_in_the_toolkit_repo` PASS ⇒ 污染确已根除（改前必红）。
+
+**未处理 / 待裁决（cc-haha 技能目录里的野生文件）**：cc-haha 已部署技能目录存在 `templates\relay-watch.ps1`（16322 B，mtime 2026-12-03 23:04），**仓库 `tool\templates\` 中并无此文件** ⇒ publish 报 `skill_only_file`（warn，不阻断）；Minimax Code 那处**没有**这个文件，两处已部署技能因此不对称。该文件是 12-03 遗留的看门狗实现（对应诊断报告方案 A 的 `relay-watch.ps1`）。本轮**未删**（删除已部署技能里的 16 KB 实现属不可逆动作，等裁决），也**未上游化**进仓库（超出本轮范围）。裁决二选一：① 审代码后上游化进 `tool\templates\`（需补自测与逐字镜像）；② 从 cc-haha 目录手工移除，恢复两处对称。

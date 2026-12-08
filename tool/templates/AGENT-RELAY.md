@@ -386,8 +386,8 @@ Claude Code 读 `CLAUDE.md`；**只有仓库没有 `CLAUDE.md` 时才回退读 `
 MCode 的下一环是一个**常驻会话**，`session_create` 之后它自己接着干活；CLI 运行时的下一环是
 **跑完即退的无头子进程**，所以「起下一环」这一步由当前环自己再跑一次 spawn 命令完成。
 家规 §A.5 与 §B.9 的表述已改成运行时中立，起环方式由安装器按 `-Runtime` 注入。
-**CLI 运行时的**锁转交走 `docs\relay\relay-lock.ps1 -Action adopt`（`relay-spawn.ps1 -AdoptLock` 会自动调它）；
-**链内起环的运行时**（MCode / OpenClaw）不走 adopt，走 §10.7 的 permit 闸门。
+**CLI 运行时的**锁转交走 permit 闸门：`relay-spawn.ps1 -AdoptLock` 内部先 `-Action prespawn` 领一次性 nonce，再调 `docs\relay\relay-lock.ps1 -Action adopt -SessionId <id> -Nonce <nonce>`；手动兜底同样先 prespawn 再带 nonce adopt，裸 adopt 必被拒（`permit_required`）；
+**链内起环的运行时**（MCode / OpenClaw）起环后走 `-Action verify -SessionId <新 id> -Nonce <nonce>`，同属 §10.7 的 permit 闸门。
 
 ### 10.4 起环驱动 `relay-spawn.ps1`
 
@@ -395,7 +395,12 @@ MCode 的下一环是一个**常驻会话**，`session_create` 之后它自己�
   加 `-Execute` 才真跑。
 - prompt 从文件读（启动器写的 `docs\relay\next-relay-prompt.txt`），不过 shell 引号往返。
 - 退出码：`0` 建好命令（或起环成功且取到会话 id）/ `2` 参数非法、运行时不对、prompt 文件缺失或超 60000 字符 /
-  `3` 运行时 CLI 不存在、运行失败、锁转交失败 / `4` 跑完了但取不到会话 id。
+  `3` 运行时 CLI 不存在、运行失败、锁转交失败、**在飞台账拒绝重复起环** / `4` 跑完了但取不到会话 id。
+- **在飞闸门（B43）**：驱动在**构造命令、启动任何进程之前**先领一次起环尝试
+  （`relay-lock.ps1 -Action inflight-claim`；干跑时只查不领）。同阶段或同会话 id 已有活着的尝试 ⇒
+  打印 `FAIL reason=stage_already_spawned`（陈旧时 `…_stale`）并**退出 3，一个进程都不起**。
+  详见 §15。
+- 幂等键：`-Stage`（缺省时从 prompt 头 `RELAY_STAGE=<n>` 解析，再缺省从台账 `current_stage`）+ 会话 id。
 
 ### 10.5 OpenClaw 的硬约束
 
@@ -408,6 +413,23 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
 换运行时**必须重装**（`install-relay.ps1 -Runtime <新> -Force`），否则 `docs\RELAY-ADAPTATION.md`
 与家规块里还写着旧运行时，两边会各说各话。`install-relay.ps1` 遇到不认识的 `-Runtime`
 会响亮失败（`reason=runtime_unsupported`，退出码 2），不静默退回默认运行时。
+
+### 10.7 起环 permit 闸门（prespawn → 起环 → verify/adopt 带 nonce）
+
+所有锁转交都过这道闸门；**裸 adopt（无 permit/nonce）在任何路径下都被拒**。
+
+1. 起环前领 permit：`relay-lock.ps1 -Action prespawn -Stage <本环号>`
+   （MCode 链内可省 `-SessionId`；CLI 驱动带当前属主 id）。成功回显
+   `SPAWN_PERMIT nonce=<nonce>`，permit 落盘且带 TTL（`-TtlSeconds` 可调）。
+2. 起下一环：把 nonce 写进下一环 prompt（启动器生成的 prompt 已含该行）。
+   不取 permit 就起环 = 开了第二个写者。
+3. 起环后转交，按运行时两条路：
+   - 链内起环（MCode / OpenClaw）：`relay-lock.ps1 -Action verify -SessionId <新 id> -Nonce <nonce>`；
+   - CLI 驱动（claude-code / codex / cc-haha）：`relay-spawn.ps1 -AdoptLock` 内部完成
+     prespawn → `relay-lock.ps1 -Action adopt -SessionId <id> -Nonce <nonce>`；手动兜底同样先 prespawn 再带 nonce adopt。
+4. 拒绝码：无 permit 的 adopt ⇒ exit 3 `permit_required`；有 permit 无 nonce 的 adopt ⇒ exit 3
+   `nonce_required`；verify 无 nonce ⇒ exit 6 `PERMIT_INVALID reason=nonce_required`。
+   permit 一次性：verify/adopt 成功即消费。
 ---
 
 ### 10.8 Claude Code Haha（cc-haha）的硬约束
@@ -451,18 +473,22 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
      permit 被标记为已消费，链锁转到新会话。
    - 拒绝情形：`PERMIT_INVALID reason=chain_stopped|lock_missing|no_permit|permit_consumed|nonce_mismatch|permit_expired|holder_changed`
      （退出码 `3`；缺 `-SessionId` 是 `PERMIT_INVALID reason=missing_session`，退出码 `6`）。
-   - **verify 被拒就不要再起一次**：同一张 prompt 被起两次时，第二次 verify 会撞上
+   - **verify 被拒就不要再起一次**：MCode / OpenClaw 链内起环时，同一张 prompt 被起两次，第二次 verify 会撞上
      `permit_consumed`，第二个会话必须停手、不许写任何东西。
+   - **但 permit 挡不住「重试式重复起环」（B43）**：CLI 驱动每起一次环都**现领一张新 permit**，
+     所以第二次起环**不会**撞上 `permit_consumed` —— 它拿着一张全新的 permit 顺利通过闸门，
+     于是两个进程写同一个 session jsonl。挡住它的是**在飞台账**（§15），不是 permit。
 
 后台任务登记：起了会活过你这一轮的后台进程，先
 `pwsh -NoProfile -File docs\relay\relay-lock.ps1 -Action job-register -ProcId <pid>`
 （`-SessionId` 同上可省），任务结束后 `-Action job-clear -ProcId <pid>`。否则下一个环会在你还有活儿的时候
 开新写者。
 
-### 锁的全部动作（12 个）
+### 锁的全部动作（16 个）
 
 `acquire` · `renew` · `release` · `status` · `adopt` · `prespawn` · `verify` ·
-`stop-mark` · `stop-clear` · `job-register` · `job-clear` · `gate-status`
+`stop-mark` · `stop-clear` · `job-register` · `job-clear` · `gate-status` ·
+`inflight-check` · `inflight-claim` · `inflight-record` · `inflight-clear`
 
 退出码：`0` 成功 / `2` 锁被占或竞争失败 / `3` 状态不允许（缺锁、已停、permit 失效…）/
 `5` 锁不归我（`LOCK_NOT_MINE`）、后台任务还活着 / `6` 参数非法（`LOCK_BAD_ARG` / `missing_session`）。
@@ -476,7 +502,8 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
 - `prespawn` 发行一次性凭据（permit），nonce 为 16 位十六进制，TTL 300 秒；输出 `SPAWN_PERMIT ok nonce=<nonce> owner= stage= expires_in_s= path=`。
 - `verify -SessionId <本环会话 id> -Nonce <nonce>`：**nonce 必填**。缺 nonce 的 verify 一律拒绝（`PERMIT_INVALID reason=nonce_required`，退出码 6）——不携带凭据的调用什么都证明不了。
 - `adopt -SessionId <新环会话 id> -Nonce <nonce>`：**必须**先有未消费的 permit，且 nonce 匹配。CLI 运行时由 `relay-spawn.ps1` 先 `prespawn` 再 `adopt -Nonce`。
-- permit 一经消费（verify 或 adopt）即失效；重复起环必然撞上 `permit_consumed`。
+- permit 一经消费（verify 或 adopt）即失效；**但这只在「同一张 permit 被用两次」时成立**。
+  重复起环的形态是「再领一张新 permit 再起一次」，所以 permit 本身**挡不住**重复起环 —— 详见 §15。
 
 ### 12.2 锁动作的凭据要求
 
@@ -564,3 +591,67 @@ B32 的口径是**兼容读取**，不是自动改写：工具认得老台账，
 **确认后持续推进**：启动器放行后，链按 §2–§4 无人值守逐环推进，直到全部阶段 done
 （`stop_conditions` 含「全部验收判据闭合且门禁绿」），受 `max_stages` 硬上限约束。
 链中途出现**新**歧义仍走 §6 安全网：写 `blocked` 等人，不在链内提问、不在链内改计划内容。
+
+---
+
+## 15. 在飞台账（B43）：同一阶段只允许一个活着的起环尝试
+
+### 15.1 它挡的是什么
+
+permit 闸门（§10.7 / §12.1）保证的是**一次交接 = 一个一次性凭据**：同一张 permit 不能被消费两次。
+但「重复起环」不是「同一张 permit 用两次」，而是**再领一张新 permit、再起一次**。CLI 驱动
+（`relay-spawn.ps1`）每起一次环都现领一张 permit，所以旧驱动重试时**不会**撞上 `permit_consumed`，
+而是顺利通过闸门 —— 于是两个进程写同一个 session jsonl，同一阶段被起了两次。
+
+在飞台账是补这一刀的那道机械闸门：**每个阶段的每一次起环尝试，在子进程启动之前**就登记进
+`docs\relay\.spawn-inflight.json`；只要同阶段（或同会话 id）的上一次尝试**还活着**，
+第二次起环就被拒绝，**一个进程都不起**。
+
+### 15.2 幂等键：阶段号 + 会话 id
+
+两个键都查，任一命中即拒绝：
+
+| 键 | 取值来源 | 为什么是它 |
+| --- | --- | --- |
+| 阶段号 | `-Stage` 参数；缺省时从 prompt 头 `RELAY_STAGE=<n>` 解析；再缺省从台账 `current_stage` | 同一阶段只该有一个活着的写者 |
+| 会话 id | CLI 运行时是 `-SessionId` / 台账 `next_session_id`；codex 无 `--session-id` 时取台账 `next_session_id` | 旧驱动重试时复用同一个 `--session-id`，两个进程写同一份 transcript |
+
+### 15.3 四个动作
+
+| 动作 | 作用 | 输出（判据行） | 退出码 |
+| --- | --- | --- | --- |
+| `inflight-check` | 只查不写 | `SPAWN_INFLIGHT none stage=… sid=…` | 0 |
+| `inflight-claim` | 查 + 写（原子 claim 锁串行化） | `SPAWN_INFLIGHT_CLAIMED attempt=… stage=… sid=… runtime=… output=… path=…` | 0 |
+| `inflight-record` | 把一次尝试标成 `finished` / `failed` / `cleared` | `SPAWN_INFLIGHT_RECORDED attempt=… stage=… state=… pid=…` | 0 |
+| `inflight-clear` | 人工放行一个陈旧尝试（**不删记录**，只改状态） | `SPAWN_INFLIGHT_CLEARED changed=… stage=… sid=…` | 0 |
+
+拒绝路径：
+
+| 判据行 | 含义 | 退出码 |
+| --- | --- | --- |
+| `SPAWN_REFUSED reason=stage_already_spawned stage=… sid=… pid=… attempt=… state=… started_at=…` | 同阶段已有活着的尝试 | 5 |
+| `SPAWN_REFUSED reason=session_already_spawned …` | 同会话 id 已有活着的尝试 | 5 |
+| `SPAWN_INFLIGHT stale stage=… sid=… attempt=… state=… hint=…` | 上一次尝试**没被关闭**且已不活 | 3 |
+
+### 15.4 活判据与「宁可阻塞、不可双写」
+
+一次尝试算**活着**，当且仅当：它的进程还在，**或** 它的证据文件
+（`docs\relay\relay-spawn-output\<sid>.txt`）有 `SPAWN_INFLIGHT` 头、没有 `SPAWN_EXIT` 尾、
+且最后写入时间在 1800 秒内。证据文件在子进程**启动前**就建好，子进程运行时**流式追加**，
+结束时补一行 `SPAWN_EXIT code=… ended_at=…`。
+
+判不出来时（进程没了、文件过期、状态没关），台账**按陈旧处理**：闸门**拒绝**（exit 3），
+由人用 `inflight-clear` 放行，**绝不自动放行**。方向永远是「阻塞」而不是「双写者」。
+
+### 15.5 驱动的行为
+
+`relay-spawn.ps1` 在**构造命令、启动任何进程之前**先调 `relay-lock.ps1 -Action inflight-claim`
+（干跑时调 `inflight-check`）。被拒时驱动打印
+`FAIL reason=stage_already_spawned`（陈旧时是 `stage_already_spawned_stale`）+ `HINT`，**退出 3，
+不起任何进程**。正常路径在跑完（或失败）后调 `inflight-record` 关闭本次尝试，**关闭掉的尝试是历史，不挡下一次**。
+
+### 15.6 与台账的关系
+
+台账 `docs\relay.json` **不动**：它的 `stages[n].spawn_attempts[]` 不加字段（台账有 CAS + 只追加不变式）。
+审计轨迹全部落在 `docs\relay\.spawn-inflight.json`（只增不删，`cleared` 的尝试也留在里面）。
+`gate-status` 会多打一行 `GATE_INFLIGHT live=<n> pid=<pid> path=…`。

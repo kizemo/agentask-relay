@@ -40,7 +40,7 @@
 ## 二、值在哪（价值）
 
 - **无人值守是设计出来的，不是碰巧**。链只有在上一阶段**验收判据成立、证据落盘、台账已追加**时才推进。「它停了」永远能在 `docs\relay.json` 里查到原因，不是凭感觉。
-- **睡觉时也能跑**。四道闸门挡在「模型想继续」和「模型动手写」之间：原子锁、台账闸门、写集指纹、回写 CAS。陈旧视图不可能悄悄盖掉更新的视图。
+- **睡觉时也能跑**。五道闸门挡在「模型想继续」和「模型动手写」之间：原子锁、台账闸门、在飞台账、写集指纹、回写 CAS。陈旧视图不可能悄悄盖掉更新的视图。
 - **可审计**。每个阶段都留下台账条目、阶段文档、锁心跳。证据在盘上，不在聊天记录里。
 - **跨运行时可移植**。同一套装置跑在 MCode / Claude Code / Codex CLI / OpenClaw / cc-haha 上。一个命令选定运行时，家规落点和起环方式自动适配。
 - **下一环落进正确的项目**。安装器可以把宿主项目注册的工作区目录逐字记下来（`-HostProject` → `docs\relay\host-project.txt`）；启动器起链前回读它，下一环会话若会落到别的项目行就拒绝起链。「交接错项目」——无人值守链悄悄漂进别的仓库会话列表的经典事故——是硬失败，不是意外。
@@ -208,8 +208,8 @@ pwsh -NoProfile -File scripts\publish-relay.ps1 -Direction publish   # 本仓库
 
 ## 七、当前状态
 
-- 装置已实现并由 `scripts\selftest.ps1` 覆盖验证 —— **588 条断言 / 0 失败 / `EXIT=0`**
-  （B38 门禁，2026-11-29）。每轮的原始日志与说明在 `tool\references\selftest-*.txt` / `.md`。
+- 装置已实现并由 `scripts\selftest.ps1` 覆盖验证 —— **597 条断言 / 0 失败 / `EXIT=0`**
+  （B38 补记7 门禁，2026-11-30）。每轮的原始日志与说明在 `tool\references\selftest-*.txt` / `.md`。
 - 修过的缺陷值得一提：**D1** 未初始化变量把目标 `AGENTS.md` 截成 0 字节；**D2** 干跑留证 0 B；
   **D3** `.ps1` 里的 CJK 字面量在 Windows PowerShell 5.1 无 BOM 时乱码；**D4** 启动器的 `-PlanDoc` 默认值是某个项目的专用路径。
 - 运行时适配层（B9）新增了 `-Runtime`、起环驱动 `relay-spawn.ps1`、按运行时分片的激活包、协议 §10。
@@ -221,6 +221,8 @@ pwsh -NoProfile -File scripts\publish-relay.ps1 -Direction publish   # 本仓库
   - **B38** —— host-project 闸门：`-HostProject` 逐字保存注册的 `workspace_dir`；
     启动器拒绝把下一环落到别的项目行（显式 `-AllowHostMismatch` 只在登记路径是仓库根祖先时放行）；
     台账种子记录 `host_workspace_dir` 与 `host_project_field='workspace_dir'`（588/0）。
+  - **B38 补记7** —— 「裸 adopt」旧话术统一改 permit 闸门：block/SKILL/协议/各运行时 shard
+    共 22 处改为「先 prespawn、再 adopt 带 `-Nonce`」；新增 9 条断言（597/0）。
 - 还没做：把这套装置装到本仓库自己身上（dogfood）、macOS/Linux 真机执行审计（那些路径是推断的）、起环前的模型预检。清单见 `HANDOFF.md`。
 - 任何自动化跑批都覆盖不到的：**真实起链** —— 它要真起一个新会话，自测不会做，只校验生成的激活包。
 

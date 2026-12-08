@@ -43,7 +43,7 @@ Concretely, installing the kit gives the target repository:
 ## 2. Why it is worth it
 
 - **Unattended by design, not by luck.** The chain advances only when the previous stage reached its acceptance criteria, wrote its evidence, and appended its result to the ledger. "It stopped" always has a reason in `docs\relay.json`, not a feeling.
-- **Safe to run while you sleep.** Four gates stand between "the model wants to continue" and "the model writes": the atomic lock, the ledger gate, the write-set fingerprint, and CAS on write-back. A stale view cannot silently overwrite a fresher one.
+- **Safe to run while you sleep.** Five gates stand between "the model wants to continue" and "the model writes": the atomic lock, the ledger gate, the in-flight spawn ledger, the write-set fingerprint, and CAS on write-back. A stale view cannot silently overwrite a fresher one.
 - **Auditable.** Every stage leaves a ledger entry, a stage document and a lock heartbeat. The evidence is on disk, not in a transcript.
 - **Portable across agent runtimes.** The same kit runs on MCode, Claude Code, Codex CLI, OpenClaw and cc-haha. One command picks the runtime; the house rules and the way the next link starts are adapted for you.
 - **The next link lands in the right project.** The installer can record the host project's registered workspace directory verbatim (`-HostProject` → `docs\relay\host-project.txt`); the launcher reads it back and refuses to start a chain whose next session would land on a different project row. A wrong-project hand-off — the classic way an unattended chain quietly wanders into another repo's session list — is a hard failure, not a surprise.
@@ -239,8 +239,8 @@ synced for its sake.
 ## 7. Status
 
 - The kit is implemented and verified by `scripts\selftest.ps1` —
-  **588 assertions / 0 failures / `EXIT=0`** (B38 gate, 2026-11-29). The raw log
-  and its note for each round live in `tool\references\selftest-*.txt` / `.md`.
+  **597 assertions / 0 failures / `EXIT=0`** (B38 addendum 7 gate, 2026-11-30).
+  The raw log and its note for each round live in `tool\references\selftest-*.txt` / `.md`.
 - Fixed defects worth knowing about: **D1** an uninitialized output variable
   truncated the target `AGENTS.md` to 0 bytes; **D2** dry-run evidence was 0 B;
   **D3** CJK literals inside `.ps1` garbled under Windows PowerShell 5.1 without
@@ -259,6 +259,10 @@ synced for its sake.
     when the recorded host path is an ancestor of the repo root); the ledger
     seed records `host_workspace_dir` and `host_project_field='workspace_dir'`
     (588/0).
+  - **B38 addendum 7** — adoption wording unified behind the permit gate:
+    22 stale "bare adopt" instructions across the block, SKILL, protocol and
+    runtime shards now require prespawn + adopt with `-Nonce`; 9 new
+    assertions (597/0).
 - Not done: dogfooding the kit in this repository itself; a macOS/Linux
   execution audit (those paths are inferred, not executed); a model pre-flight
   check before starting a link. See the backlog in `HANDOFF.md`.

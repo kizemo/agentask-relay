@@ -1011,6 +1011,25 @@ Check 'f5_protocol_stop_conditions_name_done' ($protoTpl -match 'current_stage >
 Check 'f5_protocol_has_no_old_stop_rule' (-not ($protoTpl -match 'current_stage >= max_stages"')) ''
 Check 'f5_protocol_copies_are_byte_identical' ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $tplDir 'AGENT-RELAY.md')).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $repoRoot 'protocol\AGENT-RELAY.md')).Hash) ''
 
+# --- B38 addendum 7: no bare adopt anywhere in the shipped wording ------------
+$skillB38 = Get-Content -LiteralPath (Join-Path (Split-Path $tplDir -Parent) 'SKILL.md') -Raw
+$lockTplB38 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-lock.ps1') -Raw
+$ocB38 = Get-Content -LiteralPath (Join-Path $tplDir 'ACTIVATION-SPAWN-openclaw.md') -Raw
+function B38AdoptLinesCarryNonce([string]$txt) {
+  $bad = @($txt -split "`n" | Where-Object { $_ -match '-Action adopt' -and $_ -notmatch '-Nonce' })
+  return $bad.Count
+}
+Check 'b38a7_block_permit_gate' ($blockTpl -match '-Action prespawn' -and $blockTpl -match 'SPAWN_PERMIT' -and $blockTpl -match '-Action verify -SessionId <id> -Nonce <nonce>') ''
+Check 'b38a7_block_adopt_lines_carry_nonce' ((B38AdoptLinesCarryNonce $blockTpl) -eq 0) ''
+Check 'b38a7_skill_adopt_lines_carry_nonce' ((B38AdoptLinesCarryNonce $skillB38) -eq 0 -and $skillB38 -match '-Action prespawn') ''
+Check 'b38a7_openclaw_shard_verify_no_adopt' ($ocB38 -match '-Action verify' -and $ocB38 -notmatch '-Action adopt') ''
+foreach ($rtB38 in @('cc-haha', 'claude-code', 'codex')) {
+  $shB38 = Get-Content -LiteralPath (Join-Path $tplDir ('ACTIVATION-SPAWN-' + $rtB38 + '.md')) -Raw
+  Check ('b38a7_' + $rtB38 + '_adopt_lines_carry_nonce') ((B38AdoptLinesCarryNonce $shB38) -eq 0) ''
+}
+Check 'b38a7_protocol_permit_gate_section' ($protoTpl -match '### 10\.7' -and (B38AdoptLinesCarryNonce $protoTpl) -eq 0) ''
+Check 'b38a7_lock_usage_adopt_carries_nonce' ($lockTplB38 -match '-Action adopt -SessionId mvs_xxx -Nonce') ''
+
 $r21 = New-Repo 'repo-f5-done'
 New-Item -ItemType Directory -Path (Join-Path $r21 'docs\relay') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $r21 'docs\plans') -Force | Out-Null
@@ -1288,6 +1307,17 @@ $repo27 = New-Repo 'repo-ephemeral'
 $prompt27 = Join-Path $script:root 'relay-prompt-27.txt'
 [IO.File]::WriteAllText($prompt27, ("ephemeral prompt`n"), (New-Object Text.UTF8Encoding($false)))
 $key27 = ($repo27 -replace '[^A-Za-z0-9]', '-')
+# B43: the driver has to run from the kit that belongs to the chain's own workspace.
+# The lock script resolves its directory from its own location, so a driver that is
+# run out of the toolkit checkout would put the lock and the in-flight ledger into
+# the toolkit repository itself. The fixture therefore copies the very same files
+# (byte identical to the templates) into its own repo and runs those.
+$kit27 = Join-Path $repo27 'docs\relay'
+New-Item -ItemType Directory -Path $kit27 -Force | Out-Null
+foreach ($kitFile27 in @('relay-spawn.ps1', 'relay-lock.ps1', 'relay-ledger.ps1')) {
+  Copy-Item (Join-Path $tplDir $kitFile27) (Join-Path $kit27 $kitFile27) -Force
+}
+$spawn27 = Join-Path $kit27 'relay-spawn.ps1'
 function Invoke-FakeSpawn27([string]$CfgDir, [bool]$Ephemeral) {
   New-Item -ItemType Directory -Path (Join-Path $CfgDir 'projects') -Force | Out-Null
   $oldPath = $env:PATH
@@ -1301,7 +1331,7 @@ function Invoke-FakeSpawn27([string]$CfgDir, [bool]$Ephemeral) {
     $env:RELAY_TEST_PROJECT_KEY = $key27
     $argv = @('-Runtime', 'claude-code', '-PromptFile', $prompt27, '-WorkspaceDir', $repo27, '-Execute')
     if ($Ephemeral) { $argv += '-EphemeralWorkspace' }
-    return (Run (Join-Path $tplDir 'relay-spawn.ps1') $argv)
+    return (Run $spawn27 $argv)
   } finally {
     $env:PATH = $oldPath
     $env:CLAUDE_CONFIG_DIR = $oldCfg
@@ -1320,6 +1350,12 @@ Check 'ephemeral_spawn_reports_the_cleanup' ($s27b.Text -match 'SPAWN_EPHEMERAL_
 Check 'ephemeral_entry_is_gone_after_the_switch' (-not (Test-Path -LiteralPath (Join-Path (Join-Path $cfg27b 'projects') $key27))) ('key=' + $key27)
 Check 'ephemeral_transcript_is_kept_as_evidence' (Test-Path -LiteralPath (Join-Path $cfg27b '_relay-ephemeral')) ''
 Check 'ephemeral_cleanup_touches_no_other_registry' (Test-Path -LiteralPath (Join-Path (Join-Path $cfg27a 'projects') $key27)) ''
+# B43: the lock state of a chain must stay inside the chain's own repository. A
+# driver that is run out of the toolkit checkout makes the lock script resolve its
+# directory from its own location, so the lock and the in-flight ledger land in the
+# toolkit repository instead. That is the state this case used to leave behind.
+$pollution27 = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs\relay\.spawn-inflight.json'
+Check 'ephemeral_no_lock_state_in_the_toolkit_repo' (-not (Test-Path -LiteralPath $pollution27)) ('path=' + $pollution27)
 
 # The flag has to travel all the way into the spawn command of the prompt: in a
 # fixture chain nobody types it by hand, the link that starts the next link is
@@ -2483,6 +2519,155 @@ Check 'b37_cc_haha_host_is_accepted' ($c37.Code -eq 0) ('exit=' + $c37.Code)
 $o37 = Run $launch37 @('-Target', 'b37 cc-haha', '-PlanDoc', 'docs\plan-b37.md', '-MaxStages', '2', '-DryRun', '-SimulateHostProcess', 'claude.exe')
 Check 'b37_a_plain_cli_host_is_not_mistaken_for_cc_haha' ($o37.Code -eq 0) ('exit=' + $o37.Code)
 $env:RELAY_SKIP_HOST_GATE = $savedSkip37
+# --- case b43: one stage, one live attempt (the duplicate respawn gate) ---------
+# B43 (2026-12-08): the four gates stop two sessions from writing the same
+# project at the same time, but they do NOT stop the SAME stage of the same chain
+# from being started twice: a permit only guarantees one consumption, and a second
+# spawn takes a fresh permit. The in-flight ledger (docs\relay\.spawn-inflight.json)
+# is the record that closes that hole: every attempt of a stage is written there
+# BEFORE the child process starts, and a second attempt of the same stage is
+# refused while the first one is still alive.
+# This case proves two things: the gate refuses a second spawn, and it is
+# DISCRIMINATING. The driver level scene at the end is the discriminating one: if
+# the gate were reverted, the stub runtime would run, the marker file would
+# appear and the driver would exit 0.
+$repo43 = New-Repo 'repo-b43-inflight'
+Set-Content -LiteralPath (Join-Path $repo43 'docs\plan-b43.md') -Value '# plan b43' -Encoding utf8
+$i43 = Run $installer @('-RepoRoot', $repo43, '-Target', 'b43 inflight', '-PlanDoc', 'docs\plan-b43.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b43_install_exit_zero' ($i43.Code -eq 0) ('exit=' + $i43.Code)
+$spawn43 = Join-Path $repo43 'docs\relay\relay-spawn.ps1'
+$lock43 = Join-Path $repo43 'docs\relay\relay-lock.ps1'
+$inflightDoc43 = Join-Path $repo43 'docs\relay\.spawn-inflight.json'
+$outDir43 = Join-Path $repo43 'docs\relay\relay-spawn-output'
+New-Item -ItemType Directory -Path $outDir43 -Force | Out-Null
+Check 'b43_kit_installed' ((Test-Path -LiteralPath $spawn43) -and (Test-Path -LiteralPath $lock43)) ''
+# The evidence file of an attempt: a header line and, only when the attempt is
+# over, the end marker. A file with a header and no end marker is the signature
+# of an attempt that is still running (that is how the gate tells live from dead).
+function New-InflightEvidence43([string]$Path, [int]$AgeMinutes) {
+  $body = 'SPAWN_INFLIGHT attempt=a-fixture stage=1 sid=fixture runtime=claude-code started_at=2026-01-01T00:00:00.0000000+00:00' + "`n"
+  [IO.File]::WriteAllText($Path, $body, (New-Object Text.UTF8Encoding($false)))
+  if ($AgeMinutes -ne 0) { (Get-Item -LiteralPath $Path).LastWriteTime = (Get-Date).AddMinutes(-$AgeMinutes) }
+}
+function Get-AttemptId43([string]$Text) {
+  $m = [regex]::Match($Text, 'SPAWN_INFLIGHT_CLAIMED attempt=(\S+)')
+  if ($m.Success) { return $m.Groups[1].Value }
+  return ''
+}
+# scene 1: a second attempt of a live stage is refused.
+$sid43a = [guid]::NewGuid().ToString()
+$file43a = Join-Path $outDir43 ($sid43a + '.txt')
+New-InflightEvidence43 $file43a 0
+$claim43a = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid43a, '-OutputFile', $file43a, '-Runtime', 'claude-code', '-Model', 'fixture-model')
+Check 'b43_claim_exit_zero' ($claim43a.Code -eq 0) ('exit=' + $claim43a.Code)
+Check 'b43_claim_is_reported' ($claim43a.Text -match 'SPAWN_INFLIGHT_CLAIMED') ''
+Check 'b43_claim_names_stage_and_session' ($claim43a.Text -match ('SPAWN_INFLIGHT_CLAIMED attempt=\S+ stage=3 sid=' + [regex]::Escape($sid43a))) ''
+Check 'b43_inflight_ledger_is_written' (Test-Path -LiteralPath $inflightDoc43) ('path=' + $inflightDoc43)
+$att43a = Get-AttemptId43 $claim43a.Text
+Check 'b43_claim_carries_an_attempt_id' ($att43a -ne '') ('attempt=' + $att43a)
+$doc43 = $null
+if (Test-Path -LiteralPath $inflightDoc43) { try { $doc43 = Get-Content -LiteralPath $inflightDoc43 -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $doc43 = $null } }
+$att43list = @()
+if ($null -ne $doc43 -and $null -ne $doc43.attempts) { $att43list = @($doc43.attempts) }
+$att43first = ''
+if ($att43list.Count -ge 1) { $att43first = [string]$att43list[0].attempt_id }
+Check 'b43_the_ledger_holds_the_attempt' ($att43first -eq $att43a) ('attempts=' + $att43list.Count + ' first=' + $att43first)
+$claim43b = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid43a, '-OutputFile', $file43a, '-Runtime', 'claude-code')
+Check 'b43_a_second_claim_of_a_live_stage_is_refused' ($claim43b.Code -eq 5) ('exit=' + $claim43b.Code)
+Check 'b43_the_refusal_names_the_reason' ($claim43b.Text -match 'SPAWN_REFUSED reason=stage_already_spawned') ''
+$check43a = Run $lock43 @('-Action', 'inflight-check', '-Stage', '3', '-SessionId', $sid43a)
+Check 'b43_the_check_sees_the_live_attempt' ($check43a.Code -eq 5) ('exit=' + $check43a.Code)
+Check 'b43_the_check_names_the_reason' ($check43a.Text -match 'SPAWN_REFUSED reason=stage_already_spawned') ''
+# a closed attempt is history, not a blocker: the stage may be started again.
+$rec43a = Run $lock43 @('-Action', 'inflight-record', '-AttemptId', $att43a, '-State', 'finished', '-SessionId', $sid43a)
+Check 'b43_inflight_record_exit_zero' ($rec43a.Code -eq 0) ('exit=' + $rec43a.Code)
+Check 'b43_inflight_record_is_reported' ($rec43a.Text -match 'SPAWN_INFLIGHT_RECORDED') ''
+$claim43c = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid43a, '-OutputFile', $file43a, '-Runtime', 'claude-code')
+Check 'b43_a_closed_attempt_is_history_not_a_blocker' ($claim43c.Code -eq 0) ('exit=' + $claim43c.Code)
+# scene 2: an attempt whose output stopped moving is stale. It is NOT retried
+# automatically: the gate refuses it and a human decides.
+$sid43b = [guid]::NewGuid().ToString()
+$file43b = Join-Path $outDir43 ($sid43b + '.txt')
+New-InflightEvidence43 $file43b 120
+$claim43d = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '9', '-SessionId', $sid43b, '-OutputFile', $file43b, '-Runtime', 'claude-code')
+Check 'b43_the_stale_attempt_is_claimed_first' ($claim43d.Code -eq 0) ('exit=' + $claim43d.Code)
+$stale43 = Run $lock43 @('-Action', 'inflight-check', '-Stage', '9', '-SessionId', $sid43b)
+Check 'b43_a_dead_attempt_is_not_live' ($stale43.Code -eq 3) ('exit=' + $stale43.Code)
+Check 'b43_the_dead_attempt_is_reported_as_stale' ($stale43.Text -match 'SPAWN_INFLIGHT stale') ''
+$clear43 = Run $lock43 @('-Action', 'inflight-clear', '-Stage', '9')
+Check 'b43_inflight_clear_exit_zero' ($clear43.Code -eq 0) ('exit=' + $clear43.Code)
+Check 'b43_inflight_clear_is_reported' ($clear43.Text -match 'SPAWN_INFLIGHT_CLEARED') ''
+$after43 = Run $lock43 @('-Action', 'inflight-check', '-Stage', '9', '-SessionId', $sid43b)
+Check 'b43_a_cleared_stage_does_not_block_anymore' ($after43.Code -eq 0) ('exit=' + $after43.Code)
+Check 'b43_a_cleared_stage_reports_none' ($after43.Text -match 'SPAWN_INFLIGHT none') ''
+# scene 3 (the discriminating case): the driver must refuse the second spawn of a
+# stage and must not start the runtime at all. The stub runtime writes a marker
+# file as soon as it runs, so the missing marker is the proof that the child was
+# NOT started.
+$stubDir43 = Join-Path $script:root 'shim43'
+New-Item -ItemType Directory -Path $stubDir43 -Force | Out-Null
+$marker43 = Join-Path $script:root 'marker43.txt'
+$stub43 = @(
+  '@echo off',
+  'if "%1"=="--help" (',
+  '  echo --output-format json',
+  '  echo --session-id uuid',
+  '  exit /b 0',
+  ')',
+  '>"%RELAY_TEST_MARKER%" echo ran',
+  'echo {"type":"result","session_id":"RELAY_TEST_SESSION","result":"stub"}',
+  'exit /b 0'
+)
+[IO.File]::WriteAllText((Join-Path $stubDir43 'claude.cmd'), (($stub43 -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+$prompt43 = Join-Path $script:root 'relay-prompt-43.txt'
+[IO.File]::WriteAllText($prompt43, ("b43 prompt`n"), (New-Object Text.UTF8Encoding($false)))
+$sid43 = [guid]::NewGuid().ToString()
+$file43 = Join-Path $outDir43 ($sid43 + '.txt')
+New-InflightEvidence43 $file43 0
+$claim43e = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '1', '-SessionId', $sid43, '-OutputFile', $file43, '-Runtime', 'claude-code')
+Check 'b43_the_live_attempt_of_the_driver_is_claimed' ($claim43e.Code -eq 0) ('exit=' + $claim43e.Code)
+if (Test-Path -LiteralPath $marker43) { Remove-Item -LiteralPath $marker43 -Force }
+$oldPath43 = $env:PATH
+$oldMarker43 = $env:RELAY_TEST_MARKER
+try {
+  $env:PATH = $stubDir43 + [IO.Path]::PathSeparator + $oldPath43
+  $env:RELAY_TEST_MARKER = $marker43
+  $run43 = Run $spawn43 @('-Execute', '-Stage', '1', '-SessionId', $sid43, '-Runtime', 'claude-code', '-PromptFile', $prompt43, '-WorkspaceDir', $repo43)
+} finally {
+  $env:PATH = $oldPath43
+  $env:RELAY_TEST_MARKER = $oldMarker43
+}
+Check 'b43_the_driver_refuses_the_second_spawn' ($run43.Code -eq 3) ('exit=' + $run43.Code)
+Check 'b43_the_driver_names_the_reason' ($run43.Text -match 'FAIL reason=stage_already_spawned') ''
+Check 'b43_the_driver_reports_the_stage' ($run43.Text -match 'SPAWN_STAGE stage=1') ''
+Check 'b43_the_stub_runtime_did_not_run' (-not (Test-Path -LiteralPath $marker43)) ('marker=' + $marker43)
+Check 'b43_the_driver_did_not_report_success' ($run43.Text -notmatch 'RELAY_SPAWN_OK') ''
+$ev43 = ''
+if (Test-Path -LiteralPath $file43) { $ev43 = [IO.File]::ReadAllText($file43) }
+Check 'b43_the_evidence_file_has_no_end_marker' (($ev43 -match 'SPAWN_INFLIGHT') -and ($ev43 -notmatch 'SPAWN_EXIT')) ('bytes=' + $ev43.Length)
+# the control: the very same command on a clean stage DOES start the stub, so the
+# refusal above is the gate and not a broken fixture.
+$sid43p = [guid]::NewGuid().ToString()
+if (Test-Path -LiteralPath $marker43) { Remove-Item -LiteralPath $marker43 -Force }
+try {
+  $env:PATH = $stubDir43 + [IO.Path]::PathSeparator + $oldPath43
+  $env:RELAY_TEST_MARKER = $marker43
+  $ctl43 = Run $spawn43 @('-Execute', '-Stage', '2', '-SessionId', $sid43p, '-Runtime', 'claude-code', '-PromptFile', $prompt43, '-WorkspaceDir', $repo43)
+} finally {
+  $env:PATH = $oldPath43
+  $env:RELAY_TEST_MARKER = $oldMarker43
+}
+Check 'b43_the_control_run_starts_the_stub_runtime' (Test-Path -LiteralPath $marker43) ('marker=' + $marker43)
+Check 'b43_the_control_run_exits_zero' ($ctl43.Code -eq 0) ('exit=' + $ctl43.Code)
+Check 'b43_the_control_run_reports_success' ($ctl43.Text -match 'RELAY_SPAWN_OK') ''
+# a dry run of a clean stage claims nothing and writes no evidence file.
+$sid43c = [guid]::NewGuid().ToString()
+$file43c = Join-Path $outDir43 ($sid43c + '.txt')
+$dry43 = Run $spawn43 @('-Stage', '7', '-SessionId', $sid43c, '-Runtime', 'claude-code', '-PromptFile', $prompt43, '-WorkspaceDir', $repo43)
+Check 'b43_a_dry_run_of_a_clean_stage_exits_zero' ($dry43.Code -eq 0) ('exit=' + $dry43.Code)
+Check 'b43_a_dry_run_reports_the_stage' ($dry43.Text -match 'SPAWN_STAGE stage=7') ''
+Check 'b43_a_dry_run_writes_no_evidence_file' (-not (Test-Path -LiteralPath $file43c)) ('file=' + $file43c)
+Check 'b43_a_dry_run_does_not_execute' ($dry43.Text -match 'SPAWN_EXECUTE=false') ''
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +

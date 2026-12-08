@@ -56,7 +56,7 @@
 .EXAMPLE
   pwsh -NoProfile -File relay-lock.ps1 -Action acquire -Stage 1 -Title relay-1
   pwsh -NoProfile -File relay-lock.ps1 -Action renew
-  pwsh -NoProfile -File relay-lock.ps1 -Action adopt -SessionId mvs_xxx
+  pwsh -NoProfile -File relay-lock.ps1 -Action adopt -SessionId mvs_xxx -Nonce <nonce from SPAWN_PERMIT>
   pwsh -NoProfile -File relay-lock.ps1 -Action prespawn -SessionId mvs_xxx -Stage 2
   pwsh -NoProfile -File relay-lock.ps1 -Action verify -SessionId mvs_yyy -Nonce <nonce>
   pwsh -NoProfile -File relay-lock.ps1 -Action stop-mark -SessionId mvs_xxx -Note "human stop"
@@ -68,7 +68,7 @@
 #>
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('acquire', 'renew', 'release', 'status', 'adopt', 'prespawn', 'verify', 'stop-mark', 'stop-clear', 'job-register', 'job-clear', 'gate-status')]
+  [ValidateSet('acquire', 'renew', 'release', 'status', 'adopt', 'prespawn', 'verify', 'stop-mark', 'stop-clear', 'job-register', 'job-clear', 'gate-status', 'inflight-check', 'inflight-claim', 'inflight-record', 'inflight-clear')]
   [string]$Action,
 
   [string]$SessionId = '',
@@ -81,7 +81,15 @@ param(
   [string]$LockPath = '',
   [string]$Nonce = '',
   [int]$ProcId = 0,
-  [string]$Note = ''
+  [string]$Note = '',
+  # In-flight bookkeeping (B43). The attempt id names one recorded attempt of
+  # one stage, the state is starting/running/finished/failed/cleared and the
+  # output file is the evidence that the attempt is still alive.
+  [string]$AttemptId = '',
+  [string]$State = '',
+  [string]$OutputFile = '',
+  [string]$Runtime = '',
+  [string]$Model = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -97,6 +105,15 @@ $permitPath = Join-Path $lockDir '.spawn-permit.json'
 $jobPath = Join-Path $lockDir '.jobs.json'
 $stopPath = Join-Path $lockDir '.stop'
 $permitTtlSeconds = 300
+# The in-flight ledger (B43): one record per attempt of one stage. It lives next
+# to the lock, because it is the state of the same chain.
+$inflightPath = Join-Path $lockDir '.spawn-inflight.json'
+# The claim of an attempt is serialised through this file, so that two drivers
+# that race for the same stage cannot both pass the gate.
+$inflightLockPath = Join-Path $lockDir '.spawn-inflight.lock'
+# An attempt whose output has not moved for this long is called stale. A stale
+# attempt is NOT retried automatically: the gate refuses it and a human decides.
+$inflightStaleSeconds = 1800
 $bootstrapHolderPrefix = 'start-relay:'
 $defaultTtlSeconds = 1800
 # The runtime descriptor the installer stamped lives next to this script. It
@@ -243,6 +260,76 @@ function Test-PermitExpired {
   } catch {
     return $true
   }
+}
+
+# --- the in-flight ledger (B43) ------------------------------------------------
+# Every attempt of a stage is written here before the child process starts, so
+# that the next attempt of the same stage can be refused while the previous one
+# is alive. The record is never deleted: a cleared attempt stays as history.
+function Get-InflightDoc {
+  $doc = Read-JsonFile -Path $inflightPath
+  if ($null -eq $doc) { return [ordered]@{ updated_at = ''; attempts = @() } }
+  $list = @()
+  if ($null -ne $doc.attempts) { $list = @($doc.attempts | Where-Object { $null -ne $_ }) }
+  return [ordered]@{ updated_at = [string]$doc.updated_at; attempts = $list }
+}
+
+function Save-InflightDoc {
+  param($Doc)
+  $Doc.updated_at = $now.ToString('o')
+  Write-JsonAtomic -Path $inflightPath -Record $Doc
+}
+
+function Get-AttemptStage([object]$Attempt) {
+  $v = 0
+  if ([int]::TryParse([string]$Attempt.stage, [ref]$v)) { return $v }
+  return 0
+}
+
+# An attempt is alive when its process is still there, or when its output file
+# is still being written and carries no end marker. Everything else is stale.
+function Test-AttemptLive {
+  param($Attempt, [DateTimeOffset]$Now)
+  $state = [string]$Attempt.state
+  if ($state -eq 'finished' -or $state -eq 'failed' -or $state -eq 'cleared') { return $false }
+  $procId = 0
+  if ([int]::TryParse([string]$Attempt.pid, [ref]$procId) -and $procId -gt 0) {
+    if ($null -ne (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { return $true }
+  }
+  $outFile = [string]$Attempt.output_file
+  if (-not [string]::IsNullOrWhiteSpace($outFile) -and (Test-Path -LiteralPath $outFile -PathType Leaf)) {
+    try {
+      $text = [IO.File]::ReadAllText($outFile)
+      if ($text -match 'SPAWN_EXIT') { return $false }
+      $stamp = [DateTimeOffset]$((Get-Item -LiteralPath $outFile).LastWriteTime)
+      $age = ($Now - $stamp).TotalSeconds
+      if ($age -ge 0 -and $age -le $inflightStaleSeconds) { return $true }
+    } catch {
+    }
+  }
+  return $false
+}
+
+# The attempt that blocks this stage (or this session id). A terminal attempt
+# never blocks: a finished or failed attempt is history, not a live writer.
+function Find-BlockingAttempt {
+  param($Doc, [int]$StageNo, [string]$Session)
+  $hit = $null
+  foreach ($a in @($Doc.attempts)) {
+    if ($null -eq $a) { continue }
+    $state = [string]$a.state
+    if ($state -eq 'finished' -or $state -eq 'failed' -or $state -eq 'cleared') { continue }
+    $stageHit = ($StageNo -gt 0 -and (Get-AttemptStage $a) -eq $StageNo)
+    $sessionHit = (-not [string]::IsNullOrWhiteSpace($Session) -and [string]$a.session_id -eq $Session)
+    if (-not ($stageHit -or $sessionHit)) { continue }
+    $hit = $a
+  }
+  return $hit
+}
+
+function Get-BlockingReason([object]$Attempt, [int]$StageNo, [string]$Session) {
+  if ($StageNo -gt 0 -and (Get-AttemptStage $Attempt) -eq $StageNo) { return 'stage_already_spawned' }
+  return 'session_already_spawned'
 }
 
 $now = [DateTimeOffset]::Now
@@ -578,6 +665,144 @@ switch ($Action) {
     exit 0
   }
 
+  'inflight-check' {
+    $doc = Get-InflightDoc
+    $hit = Find-BlockingAttempt -Doc $doc -StageNo $Stage -Session $SessionId
+    if ($null -eq $hit) {
+      Write-Host "SPAWN_INFLIGHT none stage=$Stage sid=$SessionId path=$inflightPath"
+      exit 0
+    }
+    if (Test-AttemptLive -Attempt $hit -Now $now) {
+      $why = Get-BlockingReason -Attempt $hit -StageNo $Stage -Session $SessionId
+      Write-Host "SPAWN_REFUSED reason=$why stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at)"
+      exit 5
+    }
+    Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) hint=the_previous_attempt_is_not_alive_but_it_was_not_closed_clear_it_with_-Action_inflight-clear"
+    exit 3
+  }
+
+  'inflight-claim' {
+    if (-not (Test-Path -LiteralPath $lockDir -PathType Container)) {
+      Write-Host "LOCK_DIR_MISSING path=$lockDir"
+      exit 2
+    }
+    # The claim is atomic: the check and the write happen under one file lock,
+    # so two drivers that race for the same stage cannot both pass the gate.
+    $taken = $false
+    for ($i = 0; $i -lt 100 -and -not $taken; $i++) {
+      try {
+        $claimFs = [IO.File]::Open($inflightLockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $claimFs.Dispose()
+        $taken = $true
+      } catch [System.IO.IOException] {
+        # A claim lock older than a minute belongs to a driver that died.
+        try {
+          $claimAge = ($now - [DateTimeOffset]$((Get-Item -LiteralPath $inflightLockPath).LastWriteTime)).TotalSeconds
+          if ($claimAge -gt 60) { Remove-Item -LiteralPath $inflightLockPath -Force -ErrorAction SilentlyContinue }
+        } catch {
+        }
+        Start-Sleep -Milliseconds 50
+      }
+    }
+    if (-not $taken) {
+      Write-Host "SPAWN_REFUSED reason=inflight_ledger_busy path=$inflightLockPath"
+      exit 5
+    }
+    $claimCode = 0
+    $claimLines = @()
+    try {
+      $doc = Get-InflightDoc
+      $hit = Find-BlockingAttempt -Doc $doc -StageNo $Stage -Session $SessionId
+      if ($null -ne $hit) {
+        if (Test-AttemptLive -Attempt $hit -Now $now) {
+          $why = Get-BlockingReason -Attempt $hit -StageNo $Stage -Session $SessionId
+          $claimLines += "SPAWN_REFUSED reason=$why stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at)"
+          $claimCode = 5
+        } else {
+          $claimLines += "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) hint=the_previous_attempt_is_not_alive_but_it_was_not_closed_clear_it_with_-Action_inflight-clear"
+          $claimCode = 3
+        }
+      } else {
+        $newAttemptId = 'a-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + ([guid]::NewGuid().ToString('N').Substring(0, 8))
+        $attempt = [ordered]@{
+          attempt_id  = $newAttemptId
+          stage       = $Stage
+          session_id  = $SessionId
+          pid         = 0
+          started_at  = $now.ToString('o')
+          ended_at    = ''
+          state       = 'starting'
+          runtime     = $Runtime
+          model       = $Model
+          output_file = $OutputFile
+          ended_by    = ''
+        }
+        $doc.attempts = @($doc.attempts) + $attempt
+        if (@($doc.attempts).Count -gt 100) {
+          $doc.attempts = @($doc.attempts | Select-Object -Last 100)
+        }
+        Save-InflightDoc -Doc $doc
+        $claimLines += "SPAWN_INFLIGHT_CLAIMED attempt=$newAttemptId stage=$Stage sid=$SessionId runtime=$Runtime output=$OutputFile path=$inflightPath"
+        $claimCode = 0
+      }
+    } catch {
+      $claimLines += "SPAWN_INFLIGHT_CLAIM_FAILED error=$($_.Exception.Message)"
+      $claimCode = 3
+    } finally {
+      Remove-Item -LiteralPath $inflightLockPath -Force -ErrorAction SilentlyContinue
+    }
+    foreach ($claimLine in $claimLines) { Write-Host $claimLine }
+    exit $claimCode
+  }
+
+  'inflight-record' {
+    $doc = Get-InflightDoc
+    $target = $null
+    foreach ($a in @($doc.attempts)) {
+      if ($null -eq $a) { continue }
+      if (-not [string]::IsNullOrWhiteSpace($AttemptId)) {
+        if ([string]$a.attempt_id -eq $AttemptId) { $target = $a; break }
+      } elseif ((-not [string]::IsNullOrWhiteSpace($SessionId)) -and ([string]$a.session_id -eq $SessionId) -and ([string]$a.state -eq 'starting')) {
+        $target = $a
+      }
+    }
+    if ($null -eq $target) {
+      Write-Host "SPAWN_INFLIGHT_NOT_FOUND attempt=$AttemptId sid=$SessionId path=$inflightPath"
+      exit 3
+    }
+    if (-not [string]::IsNullOrWhiteSpace($State)) { $target.state = $State }
+    if ($ProcId -gt 0) { $target.pid = $ProcId }
+    if (-not [string]::IsNullOrWhiteSpace($OutputFile)) { $target.output_file = $OutputFile }
+    if ($State -eq 'finished' -or $State -eq 'failed' -or $State -eq 'cleared') {
+      $target.ended_at = $now.ToString('o')
+      $target.ended_by = $SessionId
+    }
+    Save-InflightDoc -Doc $doc
+    Write-Host "SPAWN_INFLIGHT_RECORDED attempt=$([string]$target.attempt_id) stage=$(Get-AttemptStage $target) state=$([string]$target.state) pid=$([string]$target.pid)"
+    exit 0
+  }
+
+  'inflight-clear' {
+    $doc = Get-InflightDoc
+    $changed = 0
+    foreach ($a in @($doc.attempts)) {
+      if ($null -eq $a) { continue }
+      $state = [string]$a.state
+      if ($state -eq 'finished' -or $state -eq 'failed' -or $state -eq 'cleared') { continue }
+      $stageHit = ($Stage -gt 0 -and (Get-AttemptStage $a) -eq $Stage)
+      $sessionHit = ((-not [string]::IsNullOrWhiteSpace($SessionId)) -and ([string]$a.session_id -eq $SessionId))
+      if (-not ($stageHit -or $sessionHit)) { continue }
+      $a.state = 'cleared'
+      $a.ended_at = $now.ToString('o')
+      $a.ended_by = $SessionId
+      $changed++
+    }
+    Save-InflightDoc -Doc $doc
+    Write-Host "SPAWN_INFLIGHT_CLEARED changed=$changed stage=$Stage sid=$SessionId path=$inflightPath"
+    Write-Host 'NEXT the stage may be started again; the cleared attempt stays in the ledger as history'
+    exit 0
+  }
+
   'gate-status' {
     $existing = Get-LockRecord -Path $LockPath
     $holderText = if ($null -eq $existing) { 'none' } else { [string]$existing.holder }
@@ -591,6 +816,17 @@ switch ($Action) {
     }
     $livePids = @(Get-LiveJobPids -Owner '')
     Write-Host "GATE holder=$holderText stop=$stopText permit=$permitText jobs_live=$($livePids.Count) pids=$($livePids -join ',') lock=$LockPath"
+    $inflightDoc = Get-InflightDoc
+    $inflightLive = 0
+    $inflightPid = ''
+    foreach ($a in @($inflightDoc.attempts)) {
+      if ($null -eq $a) { continue }
+      if (Test-AttemptLive -Attempt $a -Now $now) {
+        $inflightLive++
+        $inflightPid = [string]$a.pid
+      }
+    }
+    Write-Host "GATE_INFLIGHT live=$inflightLive pid=$inflightPid path=$inflightPath"
     exit 0
   }
 

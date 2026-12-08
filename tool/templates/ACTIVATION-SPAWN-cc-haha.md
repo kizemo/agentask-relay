@@ -25,9 +25,11 @@ running the same command again (see the house-rules block, section A.5).
 
 --- STEP 3: hand the lock over to the new session ---
 
-Already done by `-AdoptLock`. Without that flag, run it by hand:
+Already done by `-AdoptLock` (it takes a prespawn permit internally and adopts with the nonce).
+Without that flag, run the gate by hand - take the permit FIRST, then adopt with its nonce:
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File "{{REPO}}\docs\relay\relay-lock.ps1" -Action adopt -SessionId <session id>
+pwsh -NoProfile -ExecutionPolicy Bypass -File "{{REPO}}\docs\relay\relay-lock.ps1" -Action prespawn -Stage 0
+pwsh -NoProfile -ExecutionPolicy Bypass -File "{{REPO}}\docs\relay\relay-lock.ps1" -Action adopt -SessionId <session id> -Nonce <the nonce printed by SPAWN_PERMIT>
 
 --- STEP 4: read the run back and verify ---
 

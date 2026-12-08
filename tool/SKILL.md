@@ -14,7 +14,7 @@ description: Install the unattended relay (auto-advance) kit into any git projec
 | `<repo>\docs\relay\start-relay.ps1` | 启动器：工作区校验 + 并发闸门 + 取锁 + 台账初始化（只新建不覆写）+ 生成接力 prompt |
 | `<repo>\docs\relay\relay-ledger.ps1` | 台账写闸门：写锁 + CAS(`-ExpectSha256`) + 只追加不变式 + 写后回读；动作只有 `-Action status` / `-Action commit` / `-Action doctor` / `-Action migrate-hint`，`-DryRun` 可先验。`doctor` 与 `migrate-hint` **都只读**：不取锁、不写一字节；`doctor` 报台账自相矛盾处（`DANGLING …`），`migrate-hint` 报旧 schema 的迁移建议（`MIGRATE_HINT …`，只建议、不迁移）。干净 / 无建议 exit 0，有 findings / 有建议 exit 3 |
 | `<repo>\docs\relay\relay-lock.ps1` | 互斥锁：`FileMode.CreateNew` 原子创建，保证一个项目同时只有一个写会话 |
-| `<repo>\docs\relay\relay-spawn.ps1` | 起环驱动（**仅 CLI 运行时用**）：把接力 prompt 交给 `claude -p` / `codex exec` 无头子进程，取回会话 id 并转交锁；默认只干跑，加 `-Execute` 才真跑。子进程在**链仓工作目录**内启动（`--add-dir` 只放宽权限、不改 cwd），权限模式默认 `bypassPermissions`（无人值守不提问），原始输出落盘 `docs\relay\relay-spawn-output\`。**铁律**：`claude` 的所有旗标必须写在 prompt **之前**，prompt 放最后，否则整批旗标被丢弃（拿不到 JSON、`session_id` 丢失、模式回落 `default`）；配方与实测见 `references/claude-code-permissions-2026-11-25.md`；**临时夹具跑真链必须加 `-EphemeralWorkspace`**（子进程建的项目条目会被驱动挪出登记册、转写留证），机制见 `references/claude-project-registry.md` |
+| `<repo>\docs\relay\relay-spawn.ps1` | 起环驱动（**仅 CLI 运行时用**）：把接力 prompt 交给 `claude -p` / `codex exec` 无头子进程，取回会话 id 并转交锁；默认只干跑，加 `-Execute` 才真跑。子进程在**链仓工作目录**内启动（`--add-dir` 只放宽权限、不改 cwd），权限模式默认 `bypassPermissions`（无人值守不提问），原始输出落盘 `docs\relay\relay-spawn-output\`。**铁律**：`claude` 的所有旗标必须写在 prompt **之前**，prompt 放最后，否则整批旗标被丢弃（拿不到 JSON、`session_id` 丢失、模式回落 `default`）；配方与实测见 `references/claude-code-permissions-2026-11-25.md`；**临时夹具跑真链必须加 `-EphemeralWorkspace`**（子进程建的项目条目会被驱动挪出登记册、转写留证），机制见 `references/claude-project-registry.md`；**B43 在飞闸门**：驱动在构造/启动任何进程**之前**先领在飞台账（`relay-lock.ps1 -Action inflight-claim`），同阶段或同 session 已有活尝试 ⇒ `FAIL reason=stage_already_spawned` + `exit 3`，**一个进程都不起**（协议 §15） |
 | `<repo>\docs\AGENT-RELAY.md` | 通用协议（自包含、仓库相对路径，可直接搬） |
 | `<repo>\docs\RELAY-SOP.md` | 操作规程 |
 | `<repo>\docs\RELAY-ADAPTATION.md` | **本项目裁决骨架**（写集 / 门禁 / 模型策略）；首次运行自动探测默认值 + 生成提问包，答案经 `-AnswersFile` 回填（见「装完之后必须做的两件事」） |
@@ -56,7 +56,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill目录>\scripts\install-rel
 
   原始内容一律保留，包裹不删字。
 
-## 运行时适配（MCode / Claude Code / Codex CLI / OpenClaw）
+## 运行时适配（MCode / Claude Code / Codex CLI / cc-haha / OpenClaw）
 
 装置本体一套，**运行时**决定两件事：**家规落到哪些文件** + **下一环怎么起**。
 
@@ -65,14 +65,15 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill目录>\scripts\install-rel
 | `mcode`（默认） | `AGENTS.md` | 内置 `session_create` 工具 | 否 |
 | `claude-code` | `AGENTS.md` **+** `CLAUDE.md` | 无头 `claude -p` 子进程 | 是 |
 | `codex` | `AGENTS.md` | 无头 `codex exec` 子进程 | 是 |
-| `openclaw` | `AGENTS.md` | 运行时自带的 `sessions_spawn` 工具 | 否（但要手动转交锁） |
+| `cc-haha` | `AGENTS.md` | 无头 CLI 子进程（`relay-spawn.ps1 -Runtime cc-haha`，见协议 §10.8） | 是 |
+| `openclaw` | `AGENTS.md` | 运行时自带的 `sessions_spawn` 工具 | 否（但要手动走 permit 闸门转交锁） |
 
 - **Claude Code 必须双写**：它读 `CLAUDE.md`，只有仓库没有 `CLAUDE.md` 时才回退读 `AGENTS.md`；
   仓库里只要存在 `CLAUDE.md`，`AGENTS.md` 里的家规就被整份遮蔽 ⇒ 装完看着像成功、链起不来。
   装完复核看两行：`AGENTS_MARKERS begin=1 end=1` 与 `CLAUDE_MARKERS begin=1 end=1`。
 - **CLI 运行时的链形态不同**：下一环是**跑完即退的无头子进程**，链靠「本环自己再跑一次 spawn 命令」推进；
   MCode 的下一环是常驻会话。
-- **锁转交只有一条路**：`relay-lock.ps1 -Action adopt -SessionId <id>`（`relay-spawn.ps1 -AdoptLock` 会自动调它）。
+- **锁转交只有一条路：permit 闸门**（协议 §10.7）：先 `relay-lock.ps1 -Action prespawn -Stage <本环号>` 领一次性 nonce，起环后 MCode / OpenClaw 走 `-Action verify -SessionId <id> -Nonce <nonce>`；CLI 的 `relay-spawn.ps1 -AdoptLock` 内部自动走 prespawn → `-Action adopt -SessionId <id> -Nonce <nonce>`。裸 adopt（无 permit/nonce）必被拒（`permit_required`）。
 - **CLI 链的 session id 由启动器分配**：MCode 的会话 id 是 `session_create` 返回的，CLI 运行时没有这种回传，所以启动器预先分配一个 UUID，同时写进台账 `next_session_id` 与 prompt 的 `RELAY_SESSION_ID=` 行；子环据此 renew / release 锁，驱动从台账读它（`source=ledger`）。`claude --session-id` 在部分版本上不被遵守，**别把运行时的内部会话 id 当成链的 session id**。
 - **换运行时必须重装**（`-Force`），否则家规块、`docs\RELAY-ADAPTATION.md`、激活包三处会各说各话。
 - 完整分析与各家踩坑见 `references\runtime-portability-2026-11-25.md`；
@@ -115,7 +116,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill目录>\scripts\install-rel
 按 docs\relay\ACTIVATION-PROMPT.txt 启动接力链
 ```
 
-激活包 `docs\relay\ACTIVATION-PROMPT.txt` 在四步之前还有 **STEP 0 目标确认轮（B33）**；四步本身不变：跑启动器 → `session_create` 开第一环 → `relay-lock.ps1 -Action adopt` 转交锁 → `session get` 回读校验。目标项目会话照做即可。
+激活包 `docs\relay\ACTIVATION-PROMPT.txt` 在四步之前还有 **STEP 0 目标确认轮（B33）**；四步本身不变：跑启动器 → `session_create` 开第一环 → 按 permit 闸门转交锁（先 `-Action prespawn -Stage 0` 领 nonce，再 `-Action verify -SessionId <id> -Nonce <nonce>`；CLI 用 `relay-spawn.ps1 -AdoptLock`）→ `session get` 回读校验。目标项目会话照做即可。
 
 **目标确认轮（B33）**：跑启动器之前，激活会话先核对目标（激活包 target 行 + 计划文档）。目标明确 ⇒ 直接跑启动器；目标不明确（验收判据不可验证 / 范围有多解 / 与计划或家规矛盾 / 关键输入缺失）⇒ 只做**一轮** `ask_user` 确认（全部目标问题合并成一轮，不重复问适配三项）。用户确认后，把裁决**只追加**进计划文档的「目标确认（B33）」节（时间戳 + 用户裁决原文 + 确认后目标句；不改写、不删除既有计划内容），再以确认后的目标句作 `-Target` 跑启动器，链即无人值守逐环推进直到全部阶段 done（受 `max_stages` 硬上限约束）。一轮之后仍不明确、用户拒答或未答 ⇒ 不起链；计划文档解析不出来 ⇒ 不创建（只有安装器可创建），停下要 `-PlanDoc`。链上各环仍禁止提问、禁止改计划内容；链中途新歧义照旧写 `blocked`。详见协议 §14。
 
@@ -138,7 +139,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\start-relay.ps1
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action status
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action acquire -SessionId '<sid>' -Stage 1 -Title 'relay-1' -TtlSeconds 1800
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action renew  -SessionId '<sid>'
-pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action adopt  -SessionId '<new sid>'
+pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action prespawn -Stage 0
+pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action verify   -SessionId '<new sid>' -Nonce '<nonce from SPAWN_PERMIT>'
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action release -SessionId '<sid>'
 
 # 交接闸门（B25 起加的 7 个动作，与上面 5 个链锁动作同属一个脚本）
@@ -146,14 +148,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1'
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action verify -SessionId '<新 sid>' -Nonce '<n>'
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action gate-status
 
-# 起环驱动（仅 CLI 运行时 claude-code / codex；默认只干跑，加 -Execute 才真跑）
+# 起环驱动（仅 CLI 运行时 claude-code / codex / cc-haha；默认只干跑，加 -Execute 才真跑）
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1' -Runtime claude-code -PromptFile '<repo>\docs\relay\next-relay-prompt.txt' -WorkspaceDir '<repo>'
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1' -Runtime claude-code -PromptFile '<repo>\docs\relay\next-relay-prompt.txt' -WorkspaceDir '<repo>' -Execute -AdoptLock
 ```
 
-起环驱动 `relay-spawn.ps1` 的退出码：`0` 建好命令（或起环成功且取到会话 id）/ `2` 参数非法、运行时不是 CLI 运行时、prompt 文件缺失或超 60000 字符 / `3` CLI 不存在、运行失败、锁转交失败 / `4` 跑完了但取不到会话 id。
+起环驱动 `relay-spawn.ps1` 的退出码：`0` 建好命令（或起环成功且取到会话 id）/ `2` 参数非法、运行时不是 CLI 运行时、prompt 文件缺失或超 60000 字符 / `3` CLI 不存在、运行失败、锁转交失败、**在飞台账拒绝重复起环（B43）** / `4` 跑完了但取不到会话 id。
 
-**锁的 `-Action` 共 12 个合法值**（不是 5 个）：`acquire` / `renew` / `release` / `status` / `adopt`（链锁本体）+ `prespawn` / `verify` / `stop-mark` / `stop-clear` / `job-register` / `job-clear` / `gate-status`（**交接闸门**，B25 加的）。语义：`prespawn` 签发一次性 permit（nonce/owner/stage，300 s TTL）→ 新会话起来后 `verify -SessionId <新 id> -Nonce <n>` 一步完成「消费 permit + 锁归属轮转」；`stop-mark -Note <why>` / `stop-clear` 管停止哨兵 `docs\relay\.stop`；`job-register -ProcId <pid>` / `job-clear` 登记后台作业（**自报登记**，不登记的任务不会触发 `background_jobs_live`）；`gate-status` 一行回显 `GATE holder=.. stop=.. permit=.. jobs_live=N pids=.. lock=..`。
+**锁的 `-Action` 共 16 个合法值**（不是 5 个）：`acquire` / `renew` / `release` / `status` / `adopt`（链锁本体）+ `prespawn` / `verify` / `stop-mark` / `stop-clear` / `job-register` / `job-clear` / `gate-status`（**交接闸门**，B25 加的）+ `inflight-check` / `inflight-claim` / `inflight-record` / `inflight-clear`（**在飞台账**，B43 加的）。语义：`prespawn` 签发一次性 permit（nonce/owner/stage，300 s TTL）→ 新会话起来后 `verify -SessionId <新 id> -Nonce <n>` 一步完成「消费 permit + 锁归属轮转」；`stop-mark -Note <why>` / `stop-clear` 管停止哨兵 `docs\relay\.stop`；`job-register -ProcId <pid>` / `job-clear` 登记后台作业（**自报登记**，不登记的任务不会触发 `background_jobs_live`）；`gate-status` 一行回显 `GATE holder=.. stop=.. permit=.. jobs_live=N pids=.. lock=..`。B43 新增 4 个：`inflight-check` 查在飞台账（无活尝试 exit 0，有活尝试 exit 5，有已死未关闭 exit 3）；`inflight-claim` 原子领取一次起环名额（被拒 exit 5，已死未关闭 exit 3）；`inflight-record` 记 attempt 的阶段/状态/session id；`inflight-clear` 人工清掉已死未关闭的 attempt。
 
 **锁的退出码**：`0` 成功 / `2` 锁被占（`LOCK_HELD` / `LOCK_RACE`）/ `3` 锁不存在（`LOCK_MISSING`）/ `5` 不是持有人（`LOCK_NOT_MINE`）/ `6` **参数非法**（`LOCK_BAD_ARG`、`missing_session` 这类 —— 即调用方漏了 `-SessionId`，不是怪癖）。
 
@@ -167,12 +169,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1
 **禁止**传 `project`（宿主先把值小写化再查项目行 ⇒ 必然新插一行项目行 ⇒ 另起项目 + 要人确认）/ `effort` / `defer_first_turn` / `parent_session_id`（schema 无此字段）。
 建环后立刻 `session get` 回读 `project_id` / `workspace_dir` / `effective_model` / `status`：`project_id` 必须等于期望项目，`workspace_dir` 不许落进 `...sessions\<sid>\workspace`。
 
-## 四道并发闸门
+## 五道并发闸门
 
 1. `FileMode.CreateNew` 原子锁 —— 抢不到就退出，不存在「两个会话同时写」。
 2. 台账闸门 —— 有 `in_progress` 阶段 / `status=running` 且有 `next_session_id` / `status=running` 且 `current_stage >= max_stages`（`chain_at_stage_cap`，触顶；判据行带 `stages=` 与 `all_done=`，HINT 按「全 done / 还有阶段没跑 / 台账无阶段记录」三种形态分开给，**只有全 done 才可提交 `{"set_status":"done"}` 收尾**；显式传 `-AutoFinalize` 时启动器只在该形态下替你提交这一步，写仍走 `relay-ledger.ps1`，失败只 WARN、台账不动，退码仍是 3）/ 台账 blocked / `status=done` 且耗尽 ⇒ 拒绝起链。
 3. 写集指纹 —— 每环先读 `docs\relay.json` 的阶段写集与 `RELAY-ADAPTATION.md` 的并发检测口径。
 4. 台账回写 CAS —— 由 `relay-ledger.ps1` 机制化：回写前必须先 `-Action status` 取在盘 `sha256`，提交时用 `-ExpectSha256` 传入（锁外、锁内各比一次）。sha 陈旧 = 视图过期，直接被 `cas_conflict` 判死，只能重取 sha、重建 patch、重试一次。
+5. 在飞台账（B43）—— 起环驱动在构造/启动任何进程**之前**先领在飞台账（`relay-lock.ps1 -Action inflight-claim`），幂等键＝阶段号 + session id；同键已有活尝试 ⇒ `FAIL reason=stage_already_spawned` + `exit 3`，**一个进程都不起**；上一尝试已死但没关闭 ⇒ `SPAWN_INFLIGHT stale` + `exit 3`，须人工 `-Action inflight-clear`（宁可阻塞，不可双写）。审计落 `docs\relay\.spawn-inflight.json`（协议 §15）。
 
 ## 自检（安装器自动跑）
 

@@ -76,10 +76,18 @@ follow docs\relay\ACTIVATION-PROMPT.txt to start the relay chain
 
    返回值里带新的会话 id。
 
-4. 转交锁（OpenClaw 没有起环驱动，**这一步要手工跑**）：
+4. 转交锁（OpenClaw 没有起环驱动，**这一步要手工跑**，且必须走 permit 闸门，协议 §10.7）：
+
+   **起环前**先领一次性 permit，并把 nonce 写进新会话 prompt：
 
    ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File "<repo>\docs\relay\relay-lock.ps1" -Action adopt -SessionId <新会话 id>
+   pwsh -NoProfile -ExecutionPolicy Bypass -File "<repo>\docs\relay\relay-lock.ps1" -Action prespawn -Stage <本环号>
+   ```
+
+   **起环后**消费 permit 转交锁（裸 adopt 必被拒）：
+
+   ```powershell
+   pwsh -NoProfile -ExecutionPolicy Bypass -File "<repo>\docs\relay\relay-lock.ps1" -Action verify -SessionId <新会话 id> -Nonce <nonce>
    ```
 
 5. 回读校验：确认新会话的 workspace 就是本仓库、状态在跑，再看一眼锁。
@@ -142,8 +150,9 @@ OpenClaw 限制：`AGENTS.md` **单文件 20,000 字符、注入总量 60,000 �
 ### 6.5 锁转交别忘了
 
 OpenClaw 没有起环驱动 ⇒ `-AdoptLock` 这条自动化路径对它无效。
-每次起环后**必须手工**跑 `relay-lock.ps1 -Action adopt -SessionId <新 id>`，否则锁留在上一环名下，
-下一环会被并发闸门挡住（退出码 `4`）。
+每次起环**必须手工**走 permit 闸门：起环前 `relay-lock.ps1 -Action prespawn -Stage <本环号>` 领 nonce，
+起环后 `relay-lock.ps1 -Action verify -SessionId <新 id> -Nonce <nonce>`（协议 §10.7）；裸 adopt 必被拒（`permit_required`）。
+不转交则锁留在上一环名下，下一环会被并发闸门挡住（退出码 `4`）。
 
 ### 6.6 换运行时
 
