@@ -42,7 +42,8 @@
     "同一阶段连续两轮无实质进展",
     "current_stage > max_stages with every stage done -> status=done (chain complete)",
     "current_stage > max_stages with an open blocked_on item -> status=blocked",
-    "存在未终态的后台任务"
+    "存在未终态的后台任务",
+    "死环（dead link）：当前阶段的会话已死且没有回写（看门狗判 DEAD / doctor 判 DANGLING stage_session_dead）-> 收尾并 status=blocked"
   ],
   "stages": [
     { "id": 1, "title": "", "deliverable": "", "acceptance": "", "status": "pending", "session_id": null }
@@ -448,6 +449,27 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
 启动器**拒绝起链**并给出补救命令（`reason=host_runtime_mismatch`），
 因为那条契约在 cc-haha 上**必然**在第一次交接时卡住。
 
+### 10.9 末环的收尾配方（F6）
+
+最后一环**没有下一环**，但收尾配方**照样要留在 prompt 里**，只是「起下一环」那半句要标注为
+**不执行**。这是**改配方**，不是改门禁：门禁继续按关键字判定接线，配方负责把末环说清楚。
+
+| 运行时 | 必须留在文件里的 marker 字样 |
+| --- | --- |
+| MCode | `then start the next stage with session_create` |
+| CLI（claude-code / codex / cc-haha） | `then start the next link with:` |
+| OpenClaw | `then start the next link with the sessions_spawn tool` |
+
+末环配方三件事：
+
+1. **不许删掉收尾配方那一行**（`On completion: …`）：链的接线检查按这一行的关键字判定，删了就判红；
+2. **不许把「起下一环」那半句改写成别的措辞**：marker 字样必须原样留在文件里；
+3. **做法**：保留整行配方，在行尾追加 LAST STAGE 条款，写明「本环是末环（阶段号 == `max_stages`）
+   ⇒ 不要复制 prompt、不要起下一环、不要把锁转交给新会话」。
+
+末环**照样**要回写台账（`stage_done` + `bump_current_stage`），让链落到 `status=done`；
+判「是不是末环」用 `docs/relay.json` 里的 `max_stages`，不要靠会话自己数阶段。
+
 ## 11. 交接闸门：prespawn → 起下一环 → verify -Nonce
 
 `session_create`（MCode）与 `sessions_spawn`（OpenClaw）都是**从链内开下一个写者**。前台会话在前端里
@@ -515,8 +537,18 @@ OpenClaw 只注入**它自己 workspace 根目录**的 `AGENTS.md`（子 agent �
 
 ### 12.3 TTL 的来源与优先级
 
-TTL 是项目级决定：安装器把它写进 `docs\relay\relay-runtime.json` 的 `lock_ttl_seconds`；调用方显式传 `-TtlSeconds` 时以参数为准；锁被 `renew` 时保留它自己记录的值。优先级：**显式参数 > 锁内记录值 > 描述符 > 1800**。
+TTL 是项目级决定：安装器把它写进 `docs\relay\relay-runtime.json` 的 `lock_ttl_seconds`；调用方显式传 `-TtlSeconds` 时以参数为准；锁被 `renew` 时保留它自己记录的值。优先级：**显式参数 > 锁内记录值 > 描述符 > 5400**。
 `LOCK_ACQUIRED` / `LOCK_RENEWED` 打印 `ttl_s=<n> ttl_source=parameter|recorded|descriptor|default`。
+
+**默认 5400 秒（90 分钟），不是 1800**：实测最长的一次原子动作（一个阶段从 prespawn 到 verify
+的全部耗时）约 2100 秒，1800 秒的 TTL 会在动作走完之前就过期，于是链在明明还活着的时候
+被判成「锁可被接管」—— 这正是慢链被误判、进而重复起链的根因之一（F2）。
+
+**TTL 必须长于最长的原子动作。** 长原子动作**之前**先把 TTL 抬到动作上沿 × 2
+（`-TtlSeconds` 参数，或描述符 `lock_ttl_seconds`），不要等它撞墙再补。
+
+锁记录带 `renew_after` 字段（= 拿锁时刻 + TTL/2）：它是「该续期了」的自报时间点，
+`renew` 动作会重算它。`renew` 只刷新心跳，**不延长** TTL。
 
 `-TtlSeconds` 在启动器与安装器上都是**字符串参数**：写成 `[int]` 时绑定器会先拒掉，进程以 `exit 1` + 栈信息结束，
 而退出码契约里没有 `1`（启动器 `{0,2,3,4}`、安装器 `{0,2,5}`）。所以两处都手工解析：非整数或越界一律
@@ -655,3 +687,91 @@ permit 闸门（§10.7 / §12.1）保证的是**一次交接 = 一个一次性�
 台账 `docs\relay.json` **不动**：它的 `stages[n].spawn_attempts[]` 不加字段（台账有 CAS + 只追加不变式）。
 审计轨迹全部落在 `docs\relay\.spawn-inflight.json`（只增不删，`cleared` 的尝试也留在里面）。
 `gate-status` 会多打一行 `GATE_INFLIGHT live=<n> pid=<pid> path=…`。
+
+---
+
+## 16. 看门狗 `relay-watch.ps1`（F1）与 doctor 终态豁免（F3）
+
+### 16.1 看门狗是什么
+
+`docs\relay\relay-watch.ps1` 是**观察者，不是第六道闸门**。五道闸门（工作区校验 / 并发闸门 /
+取锁 / 台账 / 回写 CAS）一个都不少；看门狗只在这五道之外多一双眼睛：它轮询在飞台账，发现
+「当前阶段的会话已经死了、而链还标着 running」时做**收尾**，把假死的链拉回可判断的状态。
+
+- `-Once`：只判一次、只打印，**不写任何文件**（诊断用，随时可跑）。
+- 循环模式（默认）：每轮写一行 `WATCH state=… stage=… …` 到 stdout 与 `docs\relay\relay-watch.log`。
+- `-AutoRespawn`：**默认关**。打开后 DEAD 时会重新起环 —— 只在明确要「宁可双写也不阻塞」时才开。
+  方向永远是「宁可阻塞、不可双写」（§15.4），所以默认不开。
+- 单看门狗锁 `docs\relay\.relay-watch.lock`：第二个看门狗退出 4，避免两个看门狗互相打架。
+- 状态文件 `docs\relay\.watch-state.json`：只记**观察到的**状态，**不是进度真相**（真相仍只有 `docs\relay.json`）。
+
+### 16.2 状态机
+
+| 状态 | 判据 | 动作 |
+| --- | --- | --- |
+| `TERMINAL` | 台账 status ∈ {done, blocked} | 退出（链已结束） |
+| `RUNNING` | 在飞台账有活着的尝试 | 继续观察 |
+| `STARTING` | 有尝试但还没拿到证据 | 继续观察 |
+| `DEAD` | 尝试不活，且当前阶段不是 done | 收尾（见 16.3） |
+| `SUSPECT` | 判据不足以定论 | 继续观察，**不**动手 |
+| `IDLE` | 台账 running 但没有任何在飞尝试 | 继续观察 |
+
+### 16.3 DEAD 的收尾四步（全部走既有闸门）
+
+1. 给证据文件补一行尾注 `SPAWN_EXIT code=watchdog`（证明这次尝试结束了，不是还在跑）；
+2. `relay-lock.ps1 -Action inflight-record -State failed` 关闭这次尝试；
+3. 经 `relay-ledger.ps1 -Action commit`（CAS，且先 `-DryRun`）把 `status=blocked` +
+   `blocked_on_append` + 清空 `next_session_id` 追加进台账；
+4. `relay-lock.ps1 -Action release` 释放这条死链占着的锁。
+
+**不假装还在跑**：不自动复活、不跳过第 3 步直写台账、不裸写 `docs\relay.json`。
+
+### 16.4 doctor 的终态豁免（F3）
+
+台账 doctor 原本会把「`current_stage > max_stages`」和「阶段键缺失」当成缺陷。
+**终态链不是缺陷**：
+
+> `current_stage > max_stages` **且** 所有阶段 status=done **且** status ∈ {done, blocked}
+> ⇒ 这两条 finding **不计**，doctor 退出 0（`DOCTOR_VERDICT ok findings=0`）。
+
+三个条件**缺一不可**：只有 `current_stage > max_stages` 而阶段没全 done，**照旧报错**。
+终态链是「做完了」的正常形态，不是「坏了」。
+
+### 16.5 死环判据（doctor 与看门狗同源）
+
+「当前阶段的会话死了、链却还标着 running」＝ **死环**。判据由
+`relay-lock.ps1 -Action inflight-check` 统一给出（**单一真源**）：它对同一个阶段的在飞尝试
+按 §15.4 的活判据判定，返回 `SPAWN_INFLIGHT stale stage=… attempt=…`（退出码 3）时即死环。
+
+- **doctor**：命中就打印 `DANGLING stage=<n> reason=stage_session_dead attempt=<id>` 并**退出 3**；
+- **看门狗**：命中就走 16.3 的收尾四步。
+
+doctor 与看门狗**都不自造活判据** —— 活判据只有一份，在 `relay-lock.ps1` 里。
+
+---
+
+## 17. 复跑预算（F5）与模型 id 单一真源（F7）
+
+### 17.1 复跑预算（RERUN BUDGET）：同一目标最多两轮
+
+- **上限 2 轮**：同一目标上的修复/复核轮次**不超过 2 轮**。第 2 轮仍不绿 ⇒ 不要第 3 轮全量重跑，
+  改走「隔离优先」并如实写明「未闭合」。
+- **先隔离，再落一次基线**：大面积失败时，**先隔离**（把可疑面缩到一个最小可复现样本），
+  **只跑一次**最小基线确认判据本身有效。**禁止**为了「清红」反复全量重跑 ——
+  全量重跑既慢又看不出判据有没有效，只会掩盖真正的失败面。
+- **判据要有鉴别力**：好样本、坏样本各跑一次；**0 命中不等于生效**（先证明探针真的执行到了被测对象）。
+- 复跑预算**不适用于**人工验收点（提交 / 发布 / 删数据 / 付费 / 不可逆）：那些只能等裁决。
+
+### 17.2 模型 id 单一真源（MODEL ID SINGLE SOURCE，F7）
+
+- 一个仓库的**模型 id 只有一个真源**：描述符 `docs\relay\relay-runtime.json`。
+  prompt、台账、交接文档里出现的模型 id 都是**从描述符派生的拷贝**，不是真源。
+- 任何环节要读模型 id，**从描述符读**，不抄 prompt 里的字面量。
+- **改 provider 或改模型 id ⇒ 必须重跑门禁**（selftest / 安装自检），
+  并在交接文档里写明新 id。不重跑门禁就换 provider，等于用旧判据给新环境背书。
+
+### 17.3 复跑与模型的交叉纪律
+
+- 换 provider / 换模型 id 之后跑的那一轮**不计入**同一目标的复跑预算（新判据体系，重新计 2 轮），
+  但**必须在交接文档里写清「因换模型重跑」**，否则读者会把两轮红绿当成同一判据的反复。
+- 改 provider 之后**不继承**上一 provider 的「已绿」结论。

@@ -84,7 +84,7 @@ function Hash16([string]$Path) {
 
 # --- preconditions --------------------------------------------------------------
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Say 'ABORT reason=git_missing'; exit 2 }
-foreach ($need in @($installer, (Join-Path $tplDir 'start-relay.ps1'), (Join-Path $tplDir 'relay-lock.ps1'), (Join-Path $tplDir 'relay-ledger.ps1'), (Join-Path $tplDir 'relay-spawn.ps1'), (Join-Path $tplDir 'AGENTS-RELAY-BLOCK.md'))) {
+foreach ($need in @($installer, (Join-Path $tplDir 'start-relay.ps1'), (Join-Path $tplDir 'relay-lock.ps1'), (Join-Path $tplDir 'relay-ledger.ps1'), (Join-Path $tplDir 'relay-spawn.ps1'), (Join-Path $tplDir 'relay-watch.ps1'), (Join-Path $tplDir 'AGENTS-RELAY-BLOCK.md'))) {
   if (-not (Test-Path -LiteralPath $need)) { Say ('ABORT reason=kit_file_missing path=' + $need); exit 2 }
 }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -2668,6 +2668,146 @@ Check 'b43_a_dry_run_of_a_clean_stage_exits_zero' ($dry43.Code -eq 0) ('exit=' +
 Check 'b43_a_dry_run_reports_the_stage' ($dry43.Text -match 'SPAWN_STAGE stage=7') ''
 Check 'b43_a_dry_run_writes_no_evidence_file' (-not (Test-Path -LiteralPath $file43c)) ('file=' + $file43c)
 Check 'b43_a_dry_run_does_not_execute' ($dry43.Text -match 'SPAWN_EXECUTE=false') ''
+# --- case b44: the slow chain fixes (F1/F2/F3/F6) -------------------------------
+# B44 (2026-12-09): a chain ran for five hours because its link died silently.
+# The ledger still said running, the stage still said in_progress and the lock
+# simply aged out. Four holes fed that:
+#   F1  nobody watched a dead link, and the doctor never named one;
+#   F2  the lock TTL (1800s) was shorter than the longest atomic action
+#       (about 2100s), so a live chain looked takeable;
+#   F3  the doctor called a FINISHED chain dangling, which reddened every gate
+#       that asks it exactly at the moment the chain is done;
+#   F6  the last stage had no recipe of its own and lost the marker that the
+#       wiring check looks for.
+# Every fix below has a control that must stay red, so a reverted fix cannot
+# pass this case by accident.
+function New-B44Repo([string]$Name, [hashtable]$Over, [bool]$WithLock) {
+  $d = New-Repo $Name
+  New-Item -ItemType Directory -Path (Join-Path $d 'docs\relay') -Force | Out-Null
+  Copy-Item -LiteralPath (Join-Path $tplDir 'relay-ledger.ps1') -Destination (Join-Path $d 'docs\relay\relay-ledger.ps1') -Force
+  Copy-Item -LiteralPath (Join-Path $tplDir 'relay-watch.ps1') -Destination (Join-Path $d 'docs\relay\relay-watch.ps1') -Force
+  if ($WithLock) { Copy-Item -LiteralPath (Join-Path $tplDir 'relay-lock.ps1') -Destination (Join-Path $d 'docs\relay\relay-lock.ps1') -Force }
+  $seed = [ordered]@{
+    goal = 'B44 slow chain'; plan_doc = 'docs\plan.md'; workspace_dir = $d
+    status = 'running'; auto_relay = $true; current_stage = 1; max_stages = 3
+    next_session_id = $null; stages = @(); sessions = @(); notes = @(); blocked_on = @()
+  }
+  foreach ($k in $Over.Keys) { $seed[$k] = $Over[$k] }
+  [IO.File]::WriteAllText((Join-Path $d 'docs\relay.json'), ($seed | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+  return $d
+}
+# F2: the installed kit takes the lock with the new default TTL, and the lock
+# record says when it has to be renewed.
+$repo44 = New-Repo 'repo-b44-kit'
+Set-Content -LiteralPath (Join-Path $repo44 'docs\plan-b44.md') -Value '# plan b44' -Encoding utf8
+$i44 = Run $installer @('-RepoRoot', $repo44, '-Target', 'b44 kit', '-PlanDoc', 'docs\plan-b44.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b44_install_exit_zero' ($i44.Code -eq 0) ('exit=' + $i44.Code)
+$watch44 = Join-Path $repo44 'docs\relay\relay-watch.ps1'
+Check 'b44_the_watchdog_is_installed' (Test-Path -LiteralPath $watch44) ('path=' + $watch44)
+$desc44 = Join-Path $repo44 'docs\relay\relay-runtime.json'
+$ttl44 = 'absent'
+if (Test-Path -LiteralPath $desc44) {
+  try { $d44 = Get-Content -LiteralPath $desc44 -Raw -Encoding UTF8 | ConvertFrom-Json; if ($null -ne $d44.lock_ttl_seconds) { $ttl44 = [string]$d44.lock_ttl_seconds } } catch { $ttl44 = 'unreadable' }
+}
+$lock44 = Join-Path $repo44 'docs\relay\relay-lock.ps1'
+$sid44 = [guid]::NewGuid().ToString()
+$acq44 = Run $lock44 @('-Action', 'acquire', '-SessionId', $sid44, '-Stage', '1', '-Title', 'relay-1')
+Check 'b44_the_lock_is_taken' ($acq44.Code -eq 0) ('exit=' + $acq44.Code)
+Check 'b44_the_lock_uses_the_new_default_ttl' ($acq44.Text -match 'ttl_s=5400') ('line=' + (($acq44.Text -split "`n") | Where-Object { $_ -match 'LOCK_ACQUIRED' } | Select-Object -First 1))
+if ($ttl44 -ne 'absent') { Check 'b44_the_descriptor_carries_the_new_ttl' ($ttl44 -eq '5400') ('lock_ttl_seconds=' + $ttl44) }
+$renew44 = ''
+foreach ($lf in @(Get-ChildItem -LiteralPath (Join-Path $repo44 'docs\relay') -Force -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.lock' })) {
+  try { $rec44 = Get-Content -LiteralPath $lf.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if ([string]$rec44.renew_after -ne '') { $renew44 = [string]$rec44.renew_after; break } } catch { }
+}
+Check 'b44_the_lock_record_carries_renew_after' ($renew44 -ne '') ('renew_after=' + $renew44)
+# F1: the device mirror of the watchdog is byte for byte the template.
+$devWatch44 = Join-Path $repoRoot 'device\relay-watch.ps1'
+Check 'b44_the_device_mirror_exists' (Test-Path -LiteralPath $devWatch44) ('path=' + $devWatch44)
+Check 'b44_the_device_mirror_is_verbatim' ((Hash16 $devWatch44) -eq (Hash16 (Join-Path $tplDir 'relay-watch.ps1'))) ('dev=' + (Hash16 $devWatch44) + ' tpl=' + (Hash16 (Join-Path $tplDir 'relay-watch.ps1')))
+# F3: a finished chain is not a broken chain. Both terminal statuses are exempt.
+$done44 = @(
+  @{ id = 1; title = 'B44 one'; status = 'done' }
+  @{ id = 2; title = 'B44 two'; status = 'done' }
+  @{ id = 3; title = 'B44 three'; status = 'done' }
+  @{ id = 4; title = 'B44 four'; status = 'done' }
+)
+$repo44t = New-B44Repo 'repo-b44-terminal-done' @{ status = 'done'; next_session_id = $null; current_stage = 5; max_stages = 4; stages = $done44 } $false
+$doc44t = Run (Join-Path $repo44t 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor')
+Check 'b44_a_done_chain_is_not_dangling' ($doc44t.Code -eq 0) ('exit=' + $doc44t.Code)
+Check 'b44_a_done_chain_has_no_findings' ($doc44t.Text -match 'DOCTOR_VERDICT ok findings=0') ('line=' + (($doc44t.Text -split "`n") | Where-Object { $_ -match 'DOCTOR_VERDICT' } | Select-Object -First 1))
+Check 'b44_a_done_chain_is_not_past_the_cap' ($doc44t.Text -notmatch 'beyond_stage_cap') ''
+Check 'b44_a_done_chain_has_no_missing_stage' ($doc44t.Text -notmatch 'stage_missing') ''
+$repo44b = New-B44Repo 'repo-b44-terminal-blocked' @{ status = 'blocked'; blocked_on = @('b44', 'waiting for a human'); next_session_id = $null; current_stage = 5; max_stages = 4; stages = $done44 } $false
+$doc44b = Run (Join-Path $repo44b 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor')
+Check 'b44_a_blocked_chain_is_not_dangling' ($doc44b.Code -eq 0) ('exit=' + $doc44b.Code)
+Check 'b44_a_blocked_chain_has_no_findings' ($doc44b.Text -match 'DOCTOR_VERDICT ok findings=0') ('line=' + (($doc44b.Text -split "`n") | Where-Object { $_ -match 'DOCTOR_VERDICT' } | Select-Object -First 1))
+# the control: the very same ledger shape with status=running must still be red.
+# Without this the exemption could pass for the wrong reason.
+$repo44r = New-B44Repo 'repo-b44-running-past-cap' @{ status = 'running'; next_session_id = $null; current_stage = 5; max_stages = 4; stages = $done44 } $false
+$doc44r = Run (Join-Path $repo44r 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor')
+Check 'b44_a_running_chain_past_the_cap_is_still_dangling' ($doc44r.Code -eq 3) ('exit=' + $doc44r.Code)
+Check 'b44_the_running_chain_names_the_cap' ($doc44r.Text -match 'beyond_stage_cap') ''
+Check 'b44_the_running_chain_names_the_missing_stage' ($doc44r.Text -match 'stage_missing') ''
+# F1: the dead link rule. The doctor asks the in-flight gate, it does not guess.
+$stages44 = @(
+  @{ id = 1; title = 'B44 one'; status = 'done' }
+  @{ id = 2; title = 'B44 two'; status = 'done' }
+  @{ id = 3; title = 'B44 three'; status = 'in_progress' }
+)
+$repo44d = New-B44Repo 'repo-b44-deadlink' @{ status = 'running'; next_session_id = 'sess-b44-dead'; current_stage = 3; max_stages = 5; stages = $stages44 } $true
+$lock44d = Join-Path $repo44d 'docs\relay\relay-lock.ps1'
+$led44d = Join-Path $repo44d 'docs\relay\relay-ledger.ps1'
+$outDir44d = Join-Path $repo44d 'docs\relay\relay-spawn-output'
+New-Item -ItemType Directory -Path $outDir44d -Force | Out-Null
+$sid44d = [guid]::NewGuid().ToString()
+$file44d = Join-Path $outDir44d ($sid44d + '.txt')
+New-InflightEvidence43 $file44d 120
+$claim44d = Run $lock44d @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid44d, '-OutputFile', $file44d, '-Runtime', 'claude-code')
+Check 'b44_the_dead_attempt_is_claimed' ($claim44d.Code -eq 0) ('exit=' + $claim44d.Code)
+$doc44d = Run $led44d @('-Action', 'doctor')
+Check 'b44_a_dead_link_is_dangling' ($doc44d.Code -eq 3) ('exit=' + $doc44d.Code)
+Check 'b44_the_dead_link_is_named' ($doc44d.Text -match 'DANGLING stage=3 reason=stage_session_dead') ('line=' + (($doc44d.Text -split "`n") | Where-Object { $_ -match 'stage_session_dead' } | Select-Object -First 1))
+# the control: the same chain with a LIVE attempt is not a dead link.
+$repo44l = New-B44Repo 'repo-b44-livelink' @{ status = 'running'; next_session_id = 'sess-b44-live'; current_stage = 3; max_stages = 5; stages = $stages44 } $true
+$lock44l = Join-Path $repo44l 'docs\relay\relay-lock.ps1'
+$outDir44l = Join-Path $repo44l 'docs\relay\relay-spawn-output'
+New-Item -ItemType Directory -Path $outDir44l -Force | Out-Null
+$sid44l = [guid]::NewGuid().ToString()
+$file44l = Join-Path $outDir44l ($sid44l + '.txt')
+New-InflightEvidence43 $file44l 0
+$claim44l = Run $lock44l @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid44l, '-OutputFile', $file44l, '-Runtime', 'claude-code')
+Check 'b44_the_live_attempt_is_claimed' ($claim44l.Code -eq 0) ('exit=' + $claim44l.Code)
+$doc44l = Run (Join-Path $repo44l 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor')
+Check 'b44_a_live_link_is_not_dangling' ($doc44l.Code -eq 0) ('exit=' + $doc44l.Code)
+Check 'b44_a_live_link_is_not_named_dead' ($doc44l.Text -notmatch 'stage_session_dead') ''
+# F1: the watchdog itself. -Once reports one state and writes nothing.
+$watch44d = Join-Path $repo44d 'docs\relay\relay-watch.ps1'
+$w44d = Run $watch44d @('-Once', '-GracePolls', '1')
+Check 'b44_the_watchdog_names_the_dead_link' ($w44d.Text -match 'WATCH state=DEAD') ('line=' + (($w44d.Text -split "`n") | Where-Object { $_ -match 'WATCH state=' } | Select-Object -First 1))
+Check 'b44_the_watchdog_exits_three_on_a_dead_link' ($w44d.Code -eq 3) ('exit=' + $w44d.Code)
+Check 'b44_the_once_mode_writes_no_state_file' (-not (Test-Path -LiteralPath (Join-Path $repo44d 'docs\relay\.watch-state.json'))) ''
+Check 'b44_the_once_mode_writes_no_log' (-not (Test-Path -LiteralPath (Join-Path $repo44d 'docs\relay\relay-watch.log'))) ''
+Check 'b44_the_once_mode_takes_no_watch_lock' (-not (Test-Path -LiteralPath (Join-Path $repo44d 'docs\relay\.relay-watch.lock'))) ''
+$watch44l = Join-Path $repo44l 'docs\relay\relay-watch.ps1'
+$w44l = Run $watch44l @('-Once', '-GracePolls', '1')
+Check 'b44_the_watchdog_reports_the_live_link' ($w44l.Text -match 'WATCH state=RUNNING') ('line=' + (($w44l.Text -split "`n") | Where-Object { $_ -match 'WATCH state=' } | Select-Object -First 1))
+Check 'b44_the_watchdog_did_not_touch_the_toolkit_repo' ((-not (Test-Path -LiteralPath (Join-Path $repoRoot '.relay.lock'))) -and (-not (Test-Path -LiteralPath (Join-Path $repoRoot '.spawn-inflight.json'))) -and (-not (Test-Path -LiteralPath (Join-Path $repoRoot '.relay-watch.lock')))) ''
+# F6: every runtime keeps a last stage recipe, and the markers stay in the file.
+$launch44 = Join-Path $tplDir 'start-relay.ps1'
+Check 'b44_every_completion_rule_has_a_last_stage_clause' ((CountOf $launch44 'LAST STAGE') -ge 3) ('count=' + (CountOf $launch44 'LAST STAGE'))
+Check 'b44_the_cli_marker_survives' ((CountOf $launch44 'then start the next link with:') -ge 1) ('count=' + (CountOf $launch44 'then start the next link with:'))
+Check 'b44_the_mcode_marker_survives' ((CountOf $launch44 'then start the next stage with session_create') -ge 1) ('count=' + (CountOf $launch44 'then start the next stage with session_create'))
+Check 'b44_the_openclaw_marker_survives' ((CountOf $launch44 'then start the next link with the sessions_spawn tool') -ge 1) ('count=' + (CountOf $launch44 'then start the next link with the sessions_spawn tool'))
+# F5/F7 and the protocol sections of this round.
+$proto44 = Get-Content -LiteralPath (Join-Path $tplDir 'AGENT-RELAY.md') -Raw -Encoding UTF8
+Check 'b44_the_protocol_has_the_watchdog_section' ($proto44 -match '## 16\.') ''
+Check 'b44_the_protocol_has_the_terminal_exemption' ($proto44 -match '### 16\.4') ''
+Check 'b44_the_protocol_has_the_dead_link_rule' ($proto44 -match 'stage_session_dead') ''
+Check 'b44_the_protocol_has_the_rerun_budget' ($proto44 -match 'RERUN BUDGET') ''
+Check 'b44_the_protocol_has_the_model_id_source' ($proto44 -match 'MODEL ID SINGLE SOURCE') ''
+Check 'b44_the_protocol_has_the_last_stage_recipe' ($proto44 -match '### 10\.9') ''
+Check 'b44_the_protocol_carries_the_new_ttl' ($proto44 -match '5400') ''
+Check 'b44_the_protocol_names_the_model_descriptor' ($proto44 -match 'relay-runtime\.json') ''
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +

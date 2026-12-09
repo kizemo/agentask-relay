@@ -349,11 +349,22 @@ if ($Action -eq 'doctor') {
   $maxNum = 0
   $curOk = [int]::TryParse([string]$l.current_stage, [ref]$curNum)
   $maxOk = [int]::TryParse([string]$l.max_stages, [ref]$maxNum)
+  # A finished chain is not a broken one. When every stage is done, the stage
+  # counter sits one past the last stage and the status is done or blocked, so
+  # current_stage is expected to name no stage and to be above max_stages.
+  # Calling that dangling made every gate that asks the doctor redden at the
+  # exact moment the chain finished.
+  $allStagesDone = ($stageList.Count -gt 0)
+  foreach ($sk in $stageKeys) {
+    if ($sk.status -ne 'done') { $allStagesDone = $false; break }
+  }
+  $chainTerminal = ($allStagesDone -and $maxOk -and $curOk -and ($curNum -gt $maxNum) -and
+    (($statusText -eq 'done') -or ($statusText -eq 'blocked')))
   if (-not $curOk) {
     $findings++
     Say ("DANGLING current_stage=" + [string]$l.current_stage + " reason=not_an_integer")
   } else {
-    if ($maxOk -and $curNum -gt $maxNum) {
+    if ($maxOk -and $curNum -gt $maxNum -and -not $chainTerminal) {
       $findings++
       Say ("DANGLING current_stage=" + $curNum + " max_stages=" + $maxNum + " reason=beyond_stage_cap")
     }
@@ -365,7 +376,7 @@ if ($Action -eq 'doctor') {
       foreach ($sk in $stageKeys) {
         if ($sk.key -ne '' -and $sk.key -eq [string]$curNum) { $hit = $true; break }
       }
-      if (-not $hit) {
+      if (-not $hit -and -not $chainTerminal) {
         $findings++
         Say ("DANGLING current_stage=" + $curNum + " stage_missing=" + $curNum)
       }
@@ -407,6 +418,34 @@ if ($Action -eq 'doctor') {
     if ($openIds.Count -gt 0) {
       $findings++
       Say ("DANGLING status=done reason=open_stages open_stages=" + ($openIds -join ','))
+    }
+  }
+
+  # --- the dead link rule (B44) -------------------------------------------------
+  # A chain can sit in status=running long after its link is gone: the session
+  # process died, nothing is being written, and the only witness is a human
+  # asking for a status. The gate that already knows whether an attempt is
+  # alive is the in-flight ledger, so the doctor asks it instead of guessing.
+  # The rule stays narrow on purpose: a running chain, a stage that is not
+  # done, and an attempt that the gate calls stale.
+  if ($statusText -eq 'running' -and $curOk -and $stageList.Count -gt 0) {
+    $curStageStatus = ''
+    foreach ($sk in $stageKeys) {
+      if ($sk.key -eq [string]$curNum) { $curStageStatus = $sk.status; break }
+    }
+    if ($curStageStatus -ne '' -and $curStageStatus -ne 'done') {
+      $lockScriptPath = Join-Path $PSScriptRoot 'relay-lock.ps1'
+      if (Test-Path -LiteralPath $lockScriptPath -PathType Leaf) {
+        $gateOut = @(& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScriptPath -Action inflight-check -Stage ([string]$curNum) 2>&1 | ForEach-Object { [string]$_ })
+        $gateExit = $LASTEXITCODE
+        $staleLine = @($gateOut | Where-Object { [string]$_ -match 'SPAWN_INFLIGHT stale' } | Select-Object -First 1)
+        if ($gateExit -eq 3 -and $staleLine.Count -gt 0) {
+          $attemptId = ''
+          if (([string]$staleLine[0]) -match 'attempt=(\S+)') { $attemptId = $matches[1] }
+          $findings++
+          Say ("DANGLING stage=" + $curNum + " reason=stage_session_dead attempt=" + $attemptId)
+        }
+      }
     }
   }
 

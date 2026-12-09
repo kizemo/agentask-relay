@@ -15,6 +15,7 @@ description: Install the unattended relay (auto-advance) kit into any git projec
 | `<repo>\docs\relay\relay-ledger.ps1` | 台账写闸门：写锁 + CAS(`-ExpectSha256`) + 只追加不变式 + 写后回读；动作只有 `-Action status` / `-Action commit` / `-Action doctor` / `-Action migrate-hint`，`-DryRun` 可先验。`doctor` 与 `migrate-hint` **都只读**：不取锁、不写一字节；`doctor` 报台账自相矛盾处（`DANGLING …`），`migrate-hint` 报旧 schema 的迁移建议（`MIGRATE_HINT …`，只建议、不迁移）。干净 / 无建议 exit 0，有 findings / 有建议 exit 3 |
 | `<repo>\docs\relay\relay-lock.ps1` | 互斥锁：`FileMode.CreateNew` 原子创建，保证一个项目同时只有一个写会话 |
 | `<repo>\docs\relay\relay-spawn.ps1` | 起环驱动（**仅 CLI 运行时用**）：把接力 prompt 交给 `claude -p` / `codex exec` 无头子进程，取回会话 id 并转交锁；默认只干跑，加 `-Execute` 才真跑。子进程在**链仓工作目录**内启动（`--add-dir` 只放宽权限、不改 cwd），权限模式默认 `bypassPermissions`（无人值守不提问），原始输出落盘 `docs\relay\relay-spawn-output\`。**铁律**：`claude` 的所有旗标必须写在 prompt **之前**，prompt 放最后，否则整批旗标被丢弃（拿不到 JSON、`session_id` 丢失、模式回落 `default`）；配方与实测见 `references/claude-code-permissions-2026-11-25.md`；**临时夹具跑真链必须加 `-EphemeralWorkspace`**（子进程建的项目条目会被驱动挪出登记册、转写留证），机制见 `references/claude-project-registry.md`；**B43 在飞闸门**：驱动在构造/启动任何进程**之前**先领在飞台账（`relay-lock.ps1 -Action inflight-claim`），同阶段或同 session 已有活尝试 ⇒ `FAIL reason=stage_already_spawned` + `exit 3`，**一个进程都不起**（协议 §15） |
+| `<repo>\docs\relay\relay-watch.ps1` | 看门狗（**观察者，不是第六道闸门**，协议 §16）：轮询在飞台账，判「当前阶段的会话已死、而链还标着 running」（死环）。`-Once` 只判一次、只打印、**不写任何文件**；循环模式每轮写一行 `WATCH state=…` 到 stdout 与 `docs\relay\relay-watch.log`；`-AutoRespawn` **默认关**（方向是「宁可阻塞、不可双写」）。DEAD 时走收尾四步：证据文件补 `SPAWN_EXIT code=watchdog` → `relay-lock.ps1 -Action inflight-record -State failed` → 经 `relay-ledger.ps1 -Action commit`（CAS + 先 `-DryRun`）追加 `status=blocked` + 清 `next_session_id` → `relay-lock.ps1 -Action release` 释放死链的锁；**不假装还在跑**。单看门狗锁 `docs\relay\.relay-watch.lock`，第二个看门狗 exit 4 |
 | `<repo>\docs\AGENT-RELAY.md` | 通用协议（自包含、仓库相对路径，可直接搬） |
 | `<repo>\docs\RELAY-SOP.md` | 操作规程 |
 | `<repo>\docs\RELAY-ADAPTATION.md` | **本项目裁决骨架**（写集 / 门禁 / 模型策略）；首次运行自动探测默认值 + 生成提问包，答案经 `-AnswersFile` 回填（见「装完之后必须做的两件事」） |
@@ -137,7 +138,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\start-relay.ps1
 
 # 互斥锁
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action status
-pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action acquire -SessionId '<sid>' -Stage 1 -Title 'relay-1' -TtlSeconds 1800
+pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action acquire -SessionId '<sid>' -Stage 1 -Title 'relay-1' -TtlSeconds 5400
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action renew  -SessionId '<sid>'
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action prespawn -Stage 0
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action verify   -SessionId '<new sid>' -Nonce '<nonce from SPAWN_PERMIT>'
@@ -269,6 +270,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-ledger.ps
 - 安装器**不碰** `docs\relay.json`、不碰 `apps/**`、`packages/**` 等产品代码，不改门禁脚本。
 - `.ps1` 一律纯 ASCII、无 BOM；仓库 Markdown 一律 LF。
 - 装置的 `start-relay.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `relay-spawn.ps1` 与 `tool\templates\`、`device\` 两侧**逐字一致**（sha16 见 `templates/`），`publish-relay.ps1` 按硬不变式判定，漂移 exit 2。项目差异一律落在参数与 `RELAY-ADAPTATION.md`，不改脚本本体。
+- **锁 TTL 默认 5400 秒（90 分钟）**，不是 1800：实测最长原子动作约 2100 秒，TTL 撞墙会让链在还活着的时候被判成「锁可接管」（协议 §12.3）。长原子动作**之前**先把 TTL 抬到动作上沿 × 2（`-TtlSeconds` 或描述符 `lock_ttl_seconds`）；锁记录带 `renew_after`（拿锁时刻 + TTL/2），`renew` 只刷心跳、不延长 TTL。
+- **看门狗 `relay-watch.ps1` 是观察者，不是闸门**：五道闸门一个不少；它只负责把「会话已死而链还标 running」的假死链收尾成 `blocked`，交给人。默认不开自动复活。
+- **doctor 对终态链豁免**：`current_stage > max_stages` **且**阶段全 done **且** status ∈ {done, blocked} ⇒ 不计 finding、退出 0（协议 §16.4）。死环则报 `DANGLING stage=<n> reason=stage_session_dead` 并退出 3（协议 §16.5）。
 ## 锁的凭据与 TTL（B31）
 
 - `prespawn` 发行一次性 permit（nonce 16 hex，TTL 300s）；`verify -SessionId <id> -Nonce <nonce>` 的 **nonce 必填**，缺则 `PERMIT_INVALID reason=nonce_required`（exit 6）。

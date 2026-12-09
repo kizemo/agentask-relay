@@ -173,6 +173,7 @@ created just to satisfy chain start.**
 - `docs\relay\relay-lock.ps1` — atomic lock
 - `docs\relay\relay-ledger.ps1` — ledger write gate (lock + CAS + append-only + read-back + session trail)
 - `docs\relay\relay-spawn.ps1` — spawn driver (CLI runtimes only; dry run by default, `-Execute` to run)
+- `docs\relay\relay-watch.ps1` — watchdog (observer, not a gate): polls the in-flight ledger, detects a dead link and closes it out (protocol 16)
 - `docs\AGENT-RELAY.md`, `docs\RELAY-SOP.md`, `docs\RELAY-ADAPTATION.md` — protocol / procedure / project decisions
 - `docs\relay\ACTIVATION-PROMPT.txt`, `docs\relay\install-report.md` — activation packet / install report
 - `docs\relay\host-project.txt` — the host project's registered workspace directory, verbatim (written when `-HostProject` is given)
@@ -196,7 +197,7 @@ refuses to guess, appends a managed block and warns
 | Path | Contents |
 |---|---|
 | `tool/` | **the tool body** — installer, templates (device scripts, protocol, activation packets), evidence |
-| `device/` | device bodies `start-relay.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `relay-spawn.ps1` + a design-sample ledger |
+| `device/` | device bodies `start-relay.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `relay-spawn.ps1` / `relay-watch.ps1` + a design-sample ledger |
 | `protocol/` | the shared protocol layer, mirrored byte-for-byte from `tool\templates\AGENT-RELAY.md` |
 | `examples/practilog/` | a production landing site: real ledger, project decision record, chain artifacts, gate evidence |
 | `scripts/` | **this repository's own maintenance scripts** (not shipped): `selftest.ps1`, `publish-relay.ps1`, `refresh-manifest.ps1` |

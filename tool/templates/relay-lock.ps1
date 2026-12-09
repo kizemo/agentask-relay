@@ -115,7 +115,12 @@ $inflightLockPath = Join-Path $lockDir '.spawn-inflight.lock'
 # attempt is NOT retried automatically: the gate refuses it and a human decides.
 $inflightStaleSeconds = 1800
 $bootstrapHolderPrefix = 'start-relay:'
-$defaultTtlSeconds = 1800
+# The ttl has to outlast the longest atomic action of one link. A test run that
+# takes 35 minutes outlived the old 30 minute ttl, and the lock expired
+# underneath it: in that window anybody could take the chain over while it was
+# still writing. 90 minutes leaves room for a long run and for the reminder
+# that comes with renew_after.
+$defaultTtlSeconds = 5400
 # The runtime descriptor the installer stamped lives next to this script. It
 # carries the project level ttl (lock_ttl_seconds), so that the installer
 # parameter is not a dead one and no caller has to remember the number.
@@ -168,6 +173,9 @@ function New-LockRecord {
     acquired_at  = $nowRec.ToString('o')
     heartbeat_at = $nowRec.ToString('o')
     ttl_seconds  = $Ttl
+    # When the holder should renew. Half of the ttl leaves room for the renew
+    # to happen before the lock expires, even when a link is busy for a while.
+    renew_after  = $nowRec.AddSeconds([Math]::Max(60, [int]($Ttl / 2))).ToString('o')
     repo_root    = $repoRoot
   }
 }
@@ -400,6 +408,7 @@ switch ($Action) {
     $ttl = Resolve-EffectiveTtl -RecordedTtl (Get-RecordTtl -Record $existing)
     $existing.heartbeat_at = $now.ToString('o')
     $existing.ttl_seconds = $ttl.Value
+    $existing.renew_after = $now.AddSeconds([Math]::Max(60, [int]($ttl.Value / 2))).ToString('o')
     Save-LockRecord -Path $LockPath -Record $existing
     Write-Host "LOCK_RENEWED holder=$($existing.holder) heartbeat_at=$($existing.heartbeat_at) ttl_s=$($ttl.Value) ttl_source=$($ttl.Source)"
     exit 0

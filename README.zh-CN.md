@@ -152,6 +152,7 @@ follow docs\relay\ACTIVATION-PROMPT.txt to start the relay chain
 - `docs\relay\relay-lock.ps1` —— 原子锁
 - `docs\relay\relay-ledger.ps1` —— 台账写闸门（锁 + CAS + 只追加 + 写后回读）
 - `docs\relay\relay-spawn.ps1` —— 起环驱动（仅 CLI 运行时；默认只干跑，`-Execute` 才真跑）
+- `docs\relay\relay-watch.ps1` —— 看门狗（观察者，不是闸门）：轮询在飞台账，判死链并收尾（协议 §16）
 - `docs\AGENT-RELAY.md`、`docs\RELAY-SOP.md`、`docs\RELAY-ADAPTATION.md` —— 协议 / 规程 / 本项目裁决
 - `docs\relay\ACTIVATION-PROMPT.txt`、`docs\relay\install-report.md` —— 激活包 / 安装报告
 - `docs\relay\host-project.txt` —— 宿主项目注册的工作区目录，逐字保存（给了 `-HostProject` 才写）
@@ -172,7 +173,7 @@ follow docs\relay\ACTIVATION-PROMPT.txt to start the relay chain
 | 路径 | 内容 |
 |---|---|
 | `tool/` | **工具本体** —— 安装器、模板（装置脚本 / 协议 / 激活包）、留证 |
-| `device/` | 装置本体 `start-relay.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `relay-spawn.ps1` + 一份设计样例台账 |
+| `device/` | 装置本体 `start-relay.ps1` / `relay-lock.ps1` / `relay-ledger.ps1` / `relay-spawn.ps1` / `relay-watch.ps1` + 一份设计样例台账 |
 | `protocol/` | 共享协议层，与 `tool\templates\AGENT-RELAY.md` 逐字一致 |
 | `examples/practilog/` | 真实落地样本：台账、项目裁决记录、链产物、门禁与监督证据 |
 | `scripts/` | **本仓库自己的维护脚本**（不随工具发布）：`selftest.ps1`、`publish-relay.ps1`、`refresh-manifest.ps1` |

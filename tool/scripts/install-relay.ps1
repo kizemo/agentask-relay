@@ -56,7 +56,7 @@ param(
   # stored in docs\relay\host-project.txt and read back by the launcher, which
   # refuses to start a chain that would land in a different project row.
   [string]$HostProject = '',
-  [string]$TtlSeconds = '1800',
+  [string]$TtlSeconds = '5400',
   [string]$Runtime = 'mcode',
   [string]$AnswersFile = '',
   [switch]$Force,
@@ -664,6 +664,7 @@ $relayLockPath = Join-Path $relayDir 'relay-lock.ps1'
 $relayStartPath = Join-Path $relayDir 'start-relay.ps1'
 $relayLedgerPath = Join-Path $relayDir 'relay-ledger.ps1'
 $relaySpawnPath = Join-Path $relayDir 'relay-spawn.ps1'
+$relayWatchPath = Join-Path $relayDir 'relay-watch.ps1'
 $agentRelayPath = Join-Path $docsDir 'AGENT-RELAY.md'
 $sopPath = Join-Path $docsDir 'RELAY-SOP.md'
 $adaptPath = Join-Path $docsDir 'RELAY-ADAPTATION.md'
@@ -675,6 +676,7 @@ Install-File -Src (Join-Path $templateDir 'relay-lock.ps1') -Dst $relayLockPath 
 Install-File -Src (Join-Path $templateDir 'start-relay.ps1') -Dst $relayStartPath -Label 'start-relay.ps1' | Out-Null
 Install-File -Src (Join-Path $templateDir 'relay-ledger.ps1') -Dst $relayLedgerPath -Label 'relay-ledger.ps1' | Out-Null
 Install-File -Src (Join-Path $templateDir 'relay-spawn.ps1') -Dst $relaySpawnPath -Label 'relay-spawn.ps1' | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-watch.ps1') -Dst $relayWatchPath -Label 'relay-watch.ps1' | Out-Null
 Install-File -Src (Join-Path $templateDir 'AGENT-RELAY.md') -Dst $agentRelayPath -Label 'AGENT-RELAY.md' | Out-Null
 if (Test-Path -LiteralPath (Join-Path $templateDir 'RELAY-SOP.md')) {
   Install-File -Src (Join-Path $templateDir 'RELAY-SOP.md') -Dst $sopPath -Label 'RELAY-SOP.md' | Out-Null
@@ -1067,7 +1069,7 @@ if (Test-Path -LiteralPath $ledgerPath) {
 
 # --- 10. self check -----------------------------------------------------------
 if (-not $SkipVerify) {
-  foreach ($f in @($relayLockPath, $relayStartPath, $relayLedgerPath, $relaySpawnPath)) {
+  foreach ($f in @($relayLockPath, $relayStartPath, $relayLedgerPath, $relaySpawnPath, $relayWatchPath)) {
     if (-not (Test-Path -LiteralPath $f)) { Log "ASCII_CHECK file=$([IO.Path]::GetFileName($f)) missing=true"; $verdict = 'FAIL'; continue }
     $bytes = [IO.File]::ReadAllBytes($f)
     $nonAscii = 0
