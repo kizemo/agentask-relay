@@ -1,5 +1,5 @@
 # MANIFEST.txt - agentask-relay relay corpus (content inventory, self-excluded)
-# generated: 2026-12-09 20:39:43
+# generated: 2026-12-09 20:42:20
 # format: sha16(sha256 first 16 hex) | bytes | relpath   [LF, no BOM]
 # refresh: pwsh -File scripts\refresh-manifest.ps1  (run last in any round)
 F411F9554EC9F026 | 378 | .gitattributes
@@ -30,7 +30,7 @@ E0C4FCB8A430C339 | 33859 | examples\practilog\docs\relay\stage-4-implementation.
 0317EC1D3467ABD1 | 6269 | examples\practilog\docs\relay\supervision-2026-11-24.md
 6B4093BF2AA506DA | 5747 | examples\practilog\docs\relay\supervision-2026-11-25.md
 F0CEB20B7E63F9AB | 392 | handoff-2026-11-28.md
-15F89B3956919750 | 356908 | HANDOFF.md
+DE6960A047D0EA73 | 357791 | HANDOFF.md
 FB3EBB5AC5B17949 | 56751 | protocol\AGENT-RELAY.md
 7A9F0F01D624E1D0 | 1823 | protocol\practilog-agents-pointer.md
 1821AF57663BA1FD | 1336 | protocol\probe-ws\AGENTS.md
@@ -386,7 +386,7 @@ D21D10BB3A92D9F5 | 68539 | tool\references\selftest-2026-11-29-b38.txt
 28EE4F9425B49B2A | 69040 | tool\references\selftest-2026-11-30-b38-addendum7.txt
 A73B47EFD8A6455A | 7958 | tool\references\selftest-2026-12-08-b43.md
 7E3365AA73B27E73 | 71910 | tool\references\selftest-2026-12-08-b43.txt
-FB845EBDED55C7EC | 10031 | tool\references\selftest-2026-12-09-b44.md
+5F0CC40682E40DE2 | 10377 | tool\references\selftest-2026-12-09-b44.md
 0D8BEA5AA81556C7 | 76112 | tool\references\selftest-2026-12-09-b44.txt
 7E231C272E930439 | 3697 | tool\references\selftest-activation-prompt.txt
 62BE637FDE94E8EA | 2667 | tool\references\selftest-install-dryrun.txt
