@@ -238,18 +238,37 @@ function Commit-LedgerPatch {
     Write-WatchLine ('WATCH_PATCH_SKIPPED reason=patch_write_failed name=' + $Name + ' error=' + $_.Exception.Message)
     return $false
   }
-  $dry = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'commit', '-ExpectSha256', $sha, '-Patch', $rel, '-DryRun')
+  # The gate resolves a relative patch path against the working directory of
+  # the process, and a watcher is started from anywhere (B50). A relative path
+  # was refused with patch_missing, both patches were skipped, and the chain
+  # stayed running forever. The gate gets the absolute path of the file that
+  # was just written.
+  $dry = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'commit', '-ExpectSha256', $sha, '-Patch', $abs, '-DryRun')
   if ($dry.Code -ne 0) {
-    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=dryrun_failed name=' + $Name + ' exit=' + $dry.Code)
+    Write-WatchLine ('WATCH_PATCH_SKIPPED reason=dryrun_failed name=' + $Name + ' exit=' + $dry.Code + ' detail=' + (Get-GateDetail49 -Text $dry.Text))
     return $false
   }
-  $commit = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'commit', '-ExpectSha256', $sha, '-Patch', $rel)
+  $commit = Invoke-Script -Script $ledgerScript -ScriptArgs @('-Action', 'commit', '-ExpectSha256', $sha, '-Patch', $abs)
   if ($commit.Code -eq 0) {
     Write-WatchLine ('WATCH_PATCH_COMMITED name=' + $Name)
     return $true
   }
-  Write-WatchLine ('WATCH_PATCH_FAILED name=' + $Name + ' exit=' + $commit.Code)
+  Write-WatchLine ('WATCH_PATCH_FAILED name=' + $Name + ' exit=' + $commit.Code + ' detail=' + (Get-GateDetail49 -Text $commit.Text))
   return $false
+}
+
+# Why a gate refused: the first verdict line of its output, folded into one
+# token so that a WATCH line stays one line. A refusal without its reason was
+# undiagnosable from the log alone (B50).
+function Get-GateDetail49 {
+  param([string]$Text)
+  if ([string]::IsNullOrWhiteSpace($Text)) { return 'no_output' }
+  $line = (($Text -split "`n") | Where-Object { $_ -match 'LEDGER_FAIL|SPAWN_|LOCK_' } | Select-Object -First 1)
+  if ([string]::IsNullOrWhiteSpace($line)) {
+    $line = (($Text -split "`n") | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1)
+  }
+  if ([string]::IsNullOrWhiteSpace($line)) { return 'no_output' }
+  return (($line -replace '\s+', '_').Trim())
 }
 
 # Close a dead link out: end the evidence file, close the attempt, leave a note
@@ -416,6 +435,11 @@ $deadStreak = 0
 $respawnCount = 0
 $lastRespawnAt = [DateTimeOffset]::MinValue
 $exitCode = 0
+# A dead link whose chain could not be written as blocked (B50): the attempt is
+# closed, so no poll ever reports DEAD again and the block would never be
+# retried. The pending block is remembered and tried on every poll until the
+# ledger takes it.
+$blockRetry49 = $null
 
 try {
   while ($true) {
@@ -433,6 +457,16 @@ try {
       foreach ($s in @($ledger.stages)) {
         if ($null -eq $s) { continue }
         if ([string]$s.id -eq [string]$stageNo) { $stageStatus = [string]$s.status; break }
+      }
+    }
+
+    if ($null -ne $blockRetry49 -and $ledgerStatus -eq 'running') {
+      $retry49 = Set-ChainBlocked -StageNo $blockRetry49.StageNo -AttemptId $blockRetry49.AttemptId
+      if ($retry49) {
+        Write-WatchLine ('WATCH_BLOCKED stage=' + $blockRetry49.StageNo + ' attempt=' + $blockRetry49.AttemptId + ' detail=the chain was written as blocked on a retry, a human has to look at it')
+        $blockRetry49 = $null
+      } else {
+        Write-WatchLine ('WATCH_BLOCK_RETRY_FAILED stage=' + $blockRetry49.StageNo + ' attempt=' + $blockRetry49.AttemptId)
       }
     }
 
@@ -567,8 +601,10 @@ try {
         $blocked = Set-ChainBlocked -StageNo $stageNo -AttemptId $attemptId
         if ($blocked) {
           Write-WatchLine ('WATCH_BLOCKED stage=' + $stageNo + ' attempt=' + $attemptId + ' detail=the chain was written as blocked, a human has to look at it')
+          $blockRetry49 = $null
         } else {
-          Write-WatchLine ('WATCH_BLOCK_FAILED stage=' + $stageNo + ' attempt=' + $attemptId)
+          Write-WatchLine ('WATCH_BLOCK_FAILED stage=' + $stageNo + ' attempt=' + $attemptId + ' detail=the chain still says running, the watcher retries the block on every poll')
+          $blockRetry49 = [pscustomobject]@{ StageNo = $stageNo; AttemptId = $attemptId }
         }
       }
     }

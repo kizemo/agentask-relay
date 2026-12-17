@@ -796,7 +796,7 @@ cc-haha 这类运行时的 sidecar **在自己这一环的回合结束时不会�
 - 单看门狗锁 `docs\relay\.relay-watch.lock`：第二个看门狗退出 4，避免两个看门狗互相打架。
 - 状态文件 `docs\relay\.watch-state.json`：只记**观察到的**状态，**不是进度真相**（真相仍只有 `docs\relay.json`）。
 - `-ChainMaxSeconds`（默认 `21600` 秒 = 6 小时，传 `0` 关闭）：**链级墙钟上限**，只针对「一个环节卡住不动」这种硬卡死。实测单环 14–39 分钟，远小于这个上限，所以它平时不会响。
-  看门狗**不造新的活判据**，只比对 attempt 的年龄：年龄超过上限就把状态判成 `DEAD`，`reason=chain_wall_clock_exceeded`，再走 16.3 的收尾四步；收尾前先杀掉该 attempt 的进程树（运行时与驱动各一棵，打印 `WATCH_KILL reason=chain_wall_clock_exceeded`），然后把 attempt 记 `failed`、把链追加成 `status=blocked` 并释放锁，等人接手。驱动侧**不因这个上限改判据**：它仍以「子进程退出」为准（见 §15.5）。
+  看门狗**不造新的活判据**，只比对 attempt 的年龄：年龄超过上限就把状态判成 `DEAD`，`reason=chain_wall_clock_exceeded`，再走 16.3 的收尾四步；收尾前先杀掉该 attempt 的进程树（运行时与驱动各一棵，打印 `WATCH_KILL reason=chain_wall_clock_exceeded`），然后把 attempt 记 `failed`、把链追加成 `status=blocked` 并释放锁，等人接手。驱动侧**不因这个上限改判据**：它仍以「子进程退出」为准（见 §15.5）。收尾的第 3 步走**绝对路径**补丁，块写失败会在下一轮重试（见 §16.3）。
 
 ### 16.2 状态机
 
@@ -818,6 +818,14 @@ cc-haha 这类运行时的 sidecar **在自己这一环的回合结束时不会�
 4. `relay-lock.ps1 -Action release` 释放这条死链占着的锁。
 
 **不假装还在跑**：不自动复活、不跳过第 3 步直写台账、不裸写 `docs\relay.json`。
+
+**第 3 步的补丁路径必须是绝对路径（B50 修复）**：`relay-ledger.ps1 -Action commit -Patch`
+按**进程 CWD** 解析传入的路径 —— 传相对路径（`docs\relay\…`）会被闸门判成
+`LEDGER_FAIL reason=patch_missing`（退出 2），两个补丁**全被跳过**，台账永远停在 `running`，
+看门狗此后只能空转（`state=IDLE reason=no_inflight_attempt`），死链再也收不掉。
+看门狗因此**只传绝对路径**；补丁被拒时把闸门理由折成单 token 写进 `detail=`
+（`WATCH_PATCH_SKIPPED` / `WATCH_PATCH_FAILED`）；块写失败则在**下一轮重试**
+`blocked` 补丁（`WATCH_BLOCK_RETRY_FAILED` → `WATCH_BLOCKED`），直到链真的写成 `blocked`。
 
 ### 16.4 doctor 的终态豁免（F3）
 

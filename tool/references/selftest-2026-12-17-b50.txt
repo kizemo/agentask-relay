@@ -1,0 +1,896 @@
+15:31:53 SUITE_START root=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153 kit=F:\soft\00selfmade\agentask-relay
+15:31:57 CASE_PASS install_exit_zero exit=0
+15:31:57 CASE_PASS install_verdict_pass tail=ACTIVATION_PROMPT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-fresh\docs\relay\ACTIVATION-PROMPT.txt | INSTALL_RUNTIME=mcode | WARN_COUNT=1
+15:31:57 CASE_PASS install_launcher_present dir=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-fresh
+15:31:57 CASE_PASS install_lock_present 
+15:31:57 CASE_PASS install_ledger_gate_present 
+15:31:57 CASE_PASS install_agents_single_block 
+15:31:57 CASE_PASS install_dryrun_ok_line line=DRYRUN exit=0 verdict=OK artifact=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-fresh\docs\relay\install-dryrun.txt
+15:31:57 CASE_PASS install_dryrun_passed_plandoc_through artifact=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-fresh\docs\relay\install-dryrun.txt line=OK plan_doc=docs\plan-b1.md source=argument bytes=11
+15:31:59 CASE_PASS reinstall_exit_zero exit=0
+15:31:59 CASE_PASS reinstall_agents_bytes_stable before=0D75375F0155C938 after=0D75375F0155C938
+15:31:59 CASE_PASS reinstall_single_block_still 
+15:31:59 CASE_PASS reinstall_keeps_existing agents_line=AGENTS action=present_kept reason=n/a before=[bytes=5714 sha16=0D75375F0155C938] after=[bytes=5714 sha16=0D75375F0155C938] bom=False
+15:32:04 CASE_PASS adopt_by_content_exit_zero exit=0
+15:32:04 CASE_PASS adopt_by_content_marked has_marker=True kept_original=True
+15:32:04 CASE_PASS adopt_by_content_reason_logged agents_line=AGENTS action=adopted reason=content_signature count=8 signals=relay.json+relay-lock+start-relay+session_create+in_progress+max_stages+next_session+awaiting_user before=[bytes=423 sha16=B862B74A304C46EE] after=[bytes=476 sha16=B4F431517C335CED] bom=False
+15:32:07 CASE_PASS ambiguous_warns warn=WARN agents_relay_section_ambiguous matches=2 appended_managed_block review=keep_a_single_relay_section
+15:32:07 CASE_PASS ambiguous_appends_managed_block 
+15:32:07 CASE_PASS ambiguous_keeps_both_sections 
+15:32:11 CASE_PASS probe_dryrun_exit_zero exit=0
+15:32:11 CASE_PASS probe_found_plan line=OK plan_doc=docs\superpowers\plans\2026-11-07-b1.md source=probe bytes=13
+15:32:11 CASE_PASS probe_no_lock_left_behind 
+15:32:11 CASE_PASS probe_no_ledger_written 
+15:32:11 CASE_PASS kit_scan_scope_nonempty scanned=18
+15:32:11 CASE_PASS kit_has_no_foreign_default_plan hits=
+15:32:13 CASE_PASS noplan_exit_two exit=2
+15:32:13 CASE_PASS noplan_reason_reported line=FAIL reason=plan_doc_missing hint=pass_-PlanDoc_or_set_plan_doc_in_docs\relay.json_or_add_docs\plan-<batch>.md
+15:32:13 CASE_PASS noplan_no_lock 
+15:32:15 CASE_PASS activate_exit_zero exit=0 tail=NEXT then hand the lock over: relay-lock.ps1 -Action verify -SessionId <new session id> -Nonce <nonce from SPAWN_PERMIT> | DONE exit=0 target=probe batch
+15:32:15 CASE_PASS activate_ledger_created 
+15:32:15 CASE_PASS activate_ledger_plan_doc_relative plan_doc=docs\superpowers\plans\2026-11-07-b1.md
+15:32:15 CASE_PASS activate_lock_held 
+15:32:15 CASE_PASS activate_prompt_absolute_plan 
+15:32:16 CASE_PASS second_activation_refused exit=4
+15:32:16 CASE_PASS second_activation_reason_logged line=FAIL reason=lock_unavailable exit=2
+15:32:18 CASE_PASS lock_alpha_acquired exit=0 out=LOCK_ACQUIRED holder=session-alpha stage=1 ttl_s=600 ttl_source=parameter path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-lock\docs\relay\.relay.lock
+15:32:18 CASE_PASS lock_beta_refused exit=2 out=LOCK_HELD holder=session-alpha stage=1 age_s=1 ttl_s=600 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-lock\docs\relay\.relay.lock
+15:32:19 CASE_PASS lock_owner_still_alpha out=LOCK_STATE state=LIVE holder=session-alpha prev_holder= stage=1 age_s=1 ttl_s=600 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-lock\docs\relay\.relay.lock
+15:32:20 CASE_PASS lock_release_by_wrong_owner_refused exit=5 out=LOCK_NOT_MINE holder=session-alpha requester=session-beta
+15:32:20 CASE_PASS lock_released_by_owner exit=0 still_there=False
+15:32:21 CASE_PASS ps1_ascii_bom_parse bad=
+15:32:21 CASE_PASS ledger_gate_installed path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-planprobe\docs\relay\relay-ledger.ps1
+15:32:22 CASE_PASS ledger_status_reports_sha256 exit=0 sha16=8DC0260D8D30C549
+15:32:22 CASE_PASS ledger_commit_ok exit=0 tail=LEDGER_COMMITED before=8DC0260D8D30C549FCED49B086045967CC6A7FFF7BCF621055348369198E1255 after=91B88C09065A9895B64904319BB9CD9C1063220463AAA903189FBC5468F2D8EF stages=0->0 sessions=0->0 notes=0->1 current_stage=1->1 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-planprobe\docs\relay.json
+15:32:22 CASE_PASS ledger_sha_advanced_after_commit before=8DC0260D8D30C549 after=91B88C09065A9895
+15:32:22 CASE_PASS ledger_note_appended_once count=1
+15:32:23 CASE_PASS ledger_stale_sha_refused_as_cas_conflict exit=3
+15:32:25 CASE_PASS ledger_unknown_patch_key_refused exit=2
+15:32:26 CASE_PASS ledger_status_running_is_human_only exit=3
+15:32:28 CASE_PASS ledger_append_stage_ok exit=0
+15:32:31 CASE_PASS ledger_owner_stage_fields_accepted exit=0
+15:32:33 CASE_PASS ledger_foreign_stage_field_refused exit=2
+15:32:36 CASE_PASS ledger_dryrun_is_non_destructive exit=0 sha_same=True locks=0
+15:32:38 CASE_PASS ledger_single_writer_under_concurrency wins=1 refused=1
+15:32:40 CASE_PASS ledger_locks_cleared_after_race exit=0 locks=0
+15:32:40 CASE_PASS device_matches_templates drift=
+15:32:42 CASE_PASS plan_arg_missing_exit_two exit=2
+15:32:42 CASE_PASS plan_arg_missing_reason line=FAIL reason=plan_doc_not_found path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-plan-arg-missing\docs\nope.md source=argument
+15:32:42 CASE_PASS plan_arg_missing_no_lock 
+15:32:44 CASE_PASS plan_from_ledger_exit_zero exit=0 tail=DRYRUN prompt_preview_end | DONE exit=0 target=gate batch
+15:32:44 CASE_PASS plan_from_ledger_source line=OK plan_doc=docs\plan-real.md source=ledger bytes=20
+15:32:44 CASE_PASS plan_from_ledger_no_ambiguity_warn warn=
+15:32:46 CASE_PASS plan_ambiguous_warns line=WARN plan_doc_ambiguous candidates=2 picked=docs\plan-new.md by=newest_mtime pass_-PlanDoc_to_disambiguate
+15:32:46 CASE_PASS plan_ambiguous_picks_newest line=WARN plan_doc_ambiguous candidates=2 picked=docs\plan-new.md by=newest_mtime pass_-PlanDoc_to_disambiguate
+15:32:46 CASE_PASS plan_ambiguous_does_not_refuse exit=0
+15:32:48 CASE_PASS blocked_ledger_exit_three exit=3
+15:32:48 CASE_PASS blocked_ledger_lines line=FAIL reason=chain_blocked blocked_on=needs a human decision on scope
+15:32:48 CASE_PASS blocked_ledger_precedes_plan_resolution tail=FAIL reason=chain_blocked blocked_on=needs a human decision on scope | HINT=blocked chains need a human decision first; do not silently resume.
+15:32:50 CASE_PASS garbage_ledger_exit_three exit=3
+15:32:50 CASE_PASS garbage_ledger_left_untouched before=8B84DE764198480D after=8B84DE764198480D
+15:32:50 CASE_PASS garbage_ledger_no_lock 
+15:32:55 CASE_PASS lock_case_first_run_ok exit=0 tail=NEXT then hand the lock over: relay-lock.ps1 -Action verify -SessionId <new session id> -Nonce <nonce from SPAWN_PERMIT> | DONE exit=0 target=lock batch
+15:32:56 CASE_PASS lock_case_second_run_refused_by_lock exit=4 line=FAIL reason=lock_unavailable exit=2
+15:32:56 CASE_PASS lock_case_second_run_wrote_no_prompt present=False
+15:32:56 CASE_PASS lock_case_second_run_kept_ledger before=32369EEB2A38451A after=32369EEB2A38451A
+15:32:58 CASE_PASS stage_titles_preview_framed 
+15:32:58 CASE_PASS stage_titles_verbatim tail=DRYRUN prompt_preview_end | DONE exit=0 target=titles batch
+15:32:59 CASE_PASS stage_titles_default_line matched_default=True
+15:33:05 CASE_PASS force_action_replaced line=AGENTS action=replaced reason=n/a before=[bytes=5744 sha16=1FCC9580F7121507] after=[bytes=5716 sha16=4EEC1946D9DBB3EA] bom=False
+15:33:05 CASE_PASS force_single_marker_pair begin=1 end=1
+15:33:05 CASE_PASS force_machine_markers_echoed line=AGENTS_MARKERS begin=1 end=1
+15:33:05 CASE_PASS force_dropped_injected_line 
+15:33:05 CASE_PASS force_kept_project_prose has_prose=True
+15:33:09 CASE_PASS adopt_title_action_and_reason line=AGENTS action=adopted reason=title before=[bytes=132 sha16=E538457E2DAB94C9] after=[bytes=185 sha16=013D8FC24FDBE9B0] bom=False
+15:33:09 CASE_PASS adopt_title_single_pair begin=1 end=1
+15:33:09 CASE_PASS adopt_title_keeps_both_sections 
+15:33:14 CASE_PASS unparsed_action_no_guess line=AGENTS action=present_unparsed reason=n/a before=[bytes=105 sha16=B8932BD9CCCE35A9] after=[bytes=105 sha16=B8932BD9CCCE35A9] bom=False
+15:33:14 CASE_PASS unparsed_left_file_bytes before=B8932BD9CCCE35A9 after=B8932BD9CCCE35A9
+15:33:14 CASE_PASS unparsed_added_no_second_block begin=1
+15:33:18 CASE_PASS stray_marker_warned line=WARN agents_markers_corrupt stray_marker_removed
+15:33:18 CASE_PASS stray_marker_then_dual_criteria line=AGENTS action=adopted reason=title before=[bytes=78 sha16=0802DF0FA10D6AAF] after=[bytes=106 sha16=6FB9937E813FD900] bom=False
+15:33:18 CASE_PASS stray_marker_pair_after_fix begin=1 end=1
+15:33:18 CASE_PASS stray_marker_kept_section_text 
+15:33:18 CASE_PASS protocol_mirror_matches_template tpl=F8AD1B803A0A0C92 mirror=F8AD1B803A0A0C92
+15:33:18 CASE_PASS protocol_documents_launcher_literals LAUNCHER doc_missing=[] code_missing=[]
+15:33:18 CASE_PASS protocol_documents_installer_literals INSTALLER doc_missing=[] code_missing=[]
+15:33:18 CASE_PASS kit_scanned_file_count scanned=12
+15:33:18 CASE_PASS kit_no_absolute_paths_in_code files= scanned=12
+15:33:18 CASE_PASS kit_no_home_literals_in_code files= scanned=12
+15:33:18 CASE_PASS kit_no_foreign_project_name files= scanned=12
+15:33:18 CASE_PASS kit_device_specific_ids_flagged has_provider_id=True has_refill_note=True
+15:33:18 CASE_PASS publish_probe_tokens_present missing= wanted=9
+15:33:18 CASE_PASS publish_probe_has_no_hardcoded_drive drive_literals_in_code=0
+15:33:18 CASE_PASS publish_skill_root_doc_describes_probe missing=
+15:33:19 CASE_PASS publish_skill_root_env_pin code=2 pinned=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\skill-root-env-pinned
+15:33:20 CASE_PASS publish_skill_root_parameter_wins code=2 pinned=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\skill-root-arg-pinned env_was=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\skill-root-env-pinned
+15:33:22 CASE_PASS publish_skill_root_probe_branch line=[INFO] skill_root=E:\Users\Duanyi\.minimax\.minimax\skills\agentask-relay via=probe code=2 root_exists=True loud_fail=False
+15:33:25 CASE_PASS runtime_cc_install_exit_zero exit=0
+15:33:25 CASE_PASS runtime_cc_install_verdict_pass tail=ACTIVATION_PROMPT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-cc\docs\relay\ACTIVATION-PROMPT.txt | INSTALL_RUNTIME=claude-code | WARN_COUNT=1
+15:33:25 CASE_PASS runtime_cc_agents_block begin=1
+15:33:25 CASE_PASS runtime_cc_claude_block begin=1
+15:33:25 CASE_PASS runtime_cc_markers_echoed 
+15:33:25 CASE_PASS runtime_cc_reported 
+15:33:25 CASE_PASS runtime_cc_block_carries_spawn_rule 
+15:33:25 CASE_PASS runtime_cc_activation_packet 
+15:33:28 CASE_PASS runtime_cx_install_exit_zero exit=0
+15:33:28 CASE_PASS runtime_cx_agents_block 
+15:33:28 CASE_PASS runtime_cx_no_claude_file 
+15:33:28 CASE_PASS runtime_cx_block_carries_spawn_rule 
+15:33:31 CASE_PASS runtime_oc_install_exit_zero exit=0
+15:33:31 CASE_PASS runtime_oc_agents_block 
+15:33:31 CASE_PASS runtime_oc_block_carries_spawn_rule 
+15:33:32 CASE_PASS runtime_unknown_exit_2 exit=2
+15:33:32 CASE_PASS runtime_unknown_loud line=FAIL reason=runtime_unsupported runtime=gemini-cli known=mcode,claude-code,codex,openclaw,cc-haha
+15:33:32 CASE_PASS runtime_default_is_mcode 
+15:33:32 CASE_PASS runtime_mcode_activation_uses_session_create 
+15:33:32 CASE_PASS runtime_shards_present shards=5 known=5
+15:33:32 CASE_PASS runtime_shard_exists_for_every_known_runtime missing=
+15:33:32 CASE_PASS spawn_installed_into_relay_dir 
+15:33:32 CASE_PASS spawn_device_copy_matches_template tpl=BD9D46CF970AF36F dev=BD9D46CF970AF36F
+15:33:34 CASE_PASS spawn_dryrun_exit_zero exit=0
+15:33:34 CASE_PASS spawn_dryrun_prints_command 
+15:33:34 CASE_PASS spawn_dryrun_does_not_run 
+15:33:34 CASE_PASS spawn_dryrun_prompt_not_inline 
+15:33:35 CASE_PASS spawn_codex_dryrun exit=0
+15:33:36 CASE_PASS spawn_rejects_non_cli_runtime exit=2
+15:33:36 CASE_PASS spawn_missing_prompt_file exit=2
+15:33:39 CASE_PASS contract_cc_install_exit_zero exit=0
+15:33:39 CASE_PASS contract_descriptor_present path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract\docs\relay\relay-runtime.json
+15:33:39 CASE_PASS contract_descriptor_runtime 
+15:33:39 CASE_PASS contract_descriptor_mode 
+15:33:39 CASE_PASS contract_descriptor_command_portable cmd=pwsh -NoProfile -ExecutionPolicy Bypass -File {REPO}\docs\relay\relay-spawn.ps1 -Runtime claude-code -PromptFile {REPO}\docs\relay\next-relay-prompt.txt -WorkspaceDir {REPO} -Execute -AdoptLock
+15:33:39 CASE_PASS contract_descriptor_rule_files files=AGENTS.md,CLAUDE.md
+15:33:41 CASE_PASS contract_launcher_reads_descriptor line=OK runtime=claude-code source=descriptor
+15:33:41 CASE_PASS contract_prompt_has_stage_header 
+15:33:41 CASE_PASS contract_prompt_names_spawn_driver 
+15:33:41 CASE_PASS contract_prompt_has_spawn_command 
+15:33:41 CASE_PASS contract_prompt_no_session_create_call 
+15:33:41 CASE_PASS contract_prompt_forbids_session_create 
+15:33:42 CASE_PASS contract_launcher_rejects_unknown_runtime exit=2
+15:33:44 CASE_PASS contract_mcode_install_exit_zero exit=0
+15:33:44 CASE_PASS contract_mcode_mode 
+15:33:44 CASE_PASS contract_mcode_no_spawn_command cmd=
+15:33:45 CASE_PASS contract_mcode_launcher_runtime 
+15:33:45 CASE_PASS contract_mcode_prompt_uses_session_create 
+15:33:45 CASE_PASS contract_mcode_prompt_has_no_stage_header 
+15:33:49 CASE_PASS contract_oc_install_exit_zero exit=0
+15:33:49 CASE_PASS contract_oc_mode 
+15:33:52 CASE_PASS contract_oc_prompt_uses_sessions_spawn 
+15:33:52 CASE_PASS contract_oc_prompt_no_cli_driver 
+15:33:53 CASE_PASS contract_spawn_rejects_bad_session_id exit=2
+15:33:55 CASE_PASS contract_spawn_reads_ledger_session_id line=SPAWN_SESSION_ID id=11111111-2222-3333-4444-555555555555 source=ledger
+15:33:55 CASE_PASS contract_spawn_dryrun_no_pre_adopt 
+15:33:55 CASE_PASS contract_device_start_matches_template 
+15:33:55 CASE_PASS contract_device_spawn_matches_template 
+15:33:55 CASE_PASS contract_device_files_ascii_no_bom bad=
+15:33:55 CASE_PASS contract_launcher_allocates_chain_session_id line=OK link_mode=cli_driver chain_session_id=6fd1a491-855e-4e08-b2a1-83061d665bec
+15:33:55 CASE_PASS contract_prompt_carries_session_id 
+15:33:55 CASE_PASS contract_prompt_stop_rule_names_session_id 
+15:33:55 CASE_PASS contract_spawn_permission_mode_never_asks 
+15:33:55 CASE_PASS contract_spawn_disables_question_box 
+15:33:55 CASE_PASS contract_mcode_prompt_has_no_session_id 
+15:33:56 CASE_PASS contract_spawn_rejects_missing_workspace exit=2
+15:33:56 CASE_PASS contract_spawn_settings_json_disables_question_box 
+15:33:56 CASE_PASS contract_spawn_settings_json_bypass_mode 
+15:33:56 CASE_PASS contract_spawn_settings_json_allows_pwsh 
+15:33:56 CASE_PASS contract_spawn_uses_settings_file 
+15:33:56 CASE_PASS contract_spawn_no_inline_settings_json 
+15:33:56 CASE_PASS contract_cli_prompt_command_style 
+15:33:56 CASE_PASS contract_mcode_prompt_has_no_command_style 
+15:34:00 CASE_PASS contract_live_install_exit_zero exit=0
+15:34:01 CASE_PASS contract_live_launcher_exit_zero exit=0
+15:34:01 CASE_PASS contract_live_ledger_carries_session_id id=3563752b-9275-49e0-b75d-816b65211374
+15:34:01 CASE_PASS contract_live_prompt_session_id_matches_ledger 
+15:34:01 CASE_PASS contract_spawn_prompt_is_last_argument line=SPAWN_COMMAND claude --output-format json --session-id 11111111-2222-3333-4444-555555555555 --add-dir C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract --permission-mode bypassPermissions --allowedTools Bash,Read,Write,Edit,Glob,Grep --settings C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract\docs\relay\relay-settings.json -p <prompt from file>
+15:34:01 CASE_PASS contract_spawn_settings_flag_before_prompt line=SPAWN_COMMAND claude --output-format json --session-id 11111111-2222-3333-4444-555555555555 --add-dir C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract --permission-mode bypassPermissions --allowedTools Bash,Read,Write,Edit,Glob,Grep --settings C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract\docs\relay\relay-settings.json -p <prompt from file>
+15:34:01 CASE_PASS contract_spawn_permission_mode_flag_before_prompt line=SPAWN_COMMAND claude --output-format json --session-id 11111111-2222-3333-4444-555555555555 --add-dir C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract --permission-mode bypassPermissions --allowedTools Bash,Read,Write,Edit,Glob,Grep --settings C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-runtime-contract\docs\relay\relay-settings.json -p <prompt from file>
+15:34:01 CASE_PASS contract_spawn_settings_json_nested_default_mode 
+15:34:05 CASE_PASS adapt_first_run_exit_zero exit=0
+15:34:05 CASE_PASS adapt_first_run_verdict_pass 
+15:34:05 CASE_PASS adapt_status_pending 
+15:34:05 CASE_PASS adapt_source_defaults 
+15:34:05 CASE_PASS adapt_questions_line 
+15:34:05 CASE_PASS adapt_warns_unconfirmed 
+15:34:05 CASE_PASS adapt_check_zero_placeholders 
+15:34:05 CASE_PASS adapt_doc_no_todo_left 
+15:34:05 CASE_PASS adapt_doc_no_brace_tokens 
+15:34:05 CASE_PASS adapt_doc_source_defaults_marks 
+15:34:05 CASE_PASS adapt_packet_md_present 
+15:34:05 CASE_PASS adapt_packet_json_present 
+15:34:05 CASE_PASS adapt_answers_template_present 
+15:34:05 CASE_PASS adapt_packet_json_questions_8 
+15:34:05 CASE_PASS adapt_packet_json_repo_filled 
+15:34:05 CASE_PASS adapt_packet_json_all_answer_keys 
+15:34:05 CASE_PASS adapt_packet_md_names_every_key 
+15:34:05 CASE_PASS adapt_packet_md_says_batch_of_2_3 
+15:34:07 CASE_PASS adapt_answers_run_exit_zero exit=0
+15:34:07 CASE_PASS adapt_answers_applied 
+15:34:07 CASE_PASS adapt_answers_patches_three_sections 
+15:34:07 CASE_PASS adapt_status_partial 
+15:34:07 CASE_PASS adapt_answers_source_answers 
+15:34:07 CASE_PASS adapt_questions_line_cleared 
+15:34:07 CASE_PASS adapt_answers_no_unconfirmed_warn 
+15:34:07 CASE_PASS adapt_answers_wrote_values 
+15:34:07 CASE_PASS adapt_answers_source_marked 
+15:34:07 CASE_PASS adapt_answers_kept_later_sections 
+15:34:11 CASE_PASS adapt_status_confirmed exit=0 text=WARN reason=cc_haha_present runtime=mcode hint=if_this_project_runs_in_Claude_Code_Haha_install_it_with_-Runtime_cc-haha
+REPO root=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed
+REPO name=repo-adapt-confirmed
+REPO head=def1c53
+RUNTIME name=mcode spawn_template=ACTIVATION-SPAWN-mcode.md
+PLAN doc=docs\plan-18d.md created=False
+COPY relay-lock.ps1 bytes=43402 sha16=3A3020CC2BC77F50
+COPY start-relay.ps1 bytes=66507 sha16=CF3579C0DA9BE412
+COPY relay-ledger.ps1 bytes=55335 sha16=930A5186767436A8
+COPY relay-spawn.ps1 bytes=46276 sha16=BD9D46CF970AF36F
+COPY relay-watch.ps1 bytes=27836 sha16=3E972A89EEFA3E51
+COPY AGENT-RELAY.md bytes=68950 sha16=F8AD1B803A0A0C92
+COPY RELAY-SOP.md bytes=7455 sha16=882011499729E86C
+ADAPT answers=docs\relay\adaptation-answers.json applied=8/8 status=confirmed missing=
+WRITE RELAY-ADAPTATION.md created source=answers bytes=6428
+ADAPT_CHECK doc=docs\RELAY-ADAPTATION.md placeholders=0 source=answers
+AGENTS action=appended reason=n/a before=[bytes=40 sha16=116ADCFECAC3C022] after=[bytes=5734 sha16=A0C65142E2FE7E60] bom=False
+WRITE relay-runtime.json bytes=824 mode=session_tool
+WRITE ACTIVATION-PROMPT.txt bytes=8112
+LEDGER absent (the launcher creates it at activation; the installer never writes it)
+ASCII_CHECK file=relay-lock.ps1 non_ascii=0 bom=False bytes=43402
+ASCII_CHECK file=start-relay.ps1 non_ascii=0 bom=False bytes=66507
+ASCII_CHECK file=relay-ledger.ps1 non_ascii=0 bom=False bytes=55335
+ASCII_CHECK file=relay-spawn.ps1 non_ascii=0 bom=False bytes=46276
+ASCII_CHECK file=relay-watch.ps1 non_ascii=0 bom=False bytes=27836
+AGENTS_MARKERS begin=1 end=1
+LOCK_STATUS exit=0 line=LOCK_FREE path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\.relay.lock
+DRYRUN exit=0 verdict=OK artifact=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\install-dryrun.txt
+INSTALL_VERDICT=PASS
+ADAPTATION_STATUS=confirmed
+ADAPTATION_SOURCE=answers
+ADAPTATION_DOC=docs\RELAY-ADAPTATION.md
+ADAPTATION_QUESTIONS=
+INSTALL_REPORT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\install-report.md
+ACTIVATION_PROMPT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\ACTIVATION-PROMPT.txt
+INSTALL_RUNTIME=mcode
+WARN_COUNT=0
+15:34:11 CASE_PASS adapt_answers_all_keys_applied text=WARN reason=cc_haha_present runtime=mcode hint=if_this_project_runs_in_Claude_Code_Haha_install_it_with_-Runtime_cc-haha
+REPO root=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed
+REPO name=repo-adapt-confirmed
+REPO head=def1c53
+RUNTIME name=mcode spawn_template=ACTIVATION-SPAWN-mcode.md
+PLAN doc=docs\plan-18d.md created=False
+COPY relay-lock.ps1 bytes=43402 sha16=3A3020CC2BC77F50
+COPY start-relay.ps1 bytes=66507 sha16=CF3579C0DA9BE412
+COPY relay-ledger.ps1 bytes=55335 sha16=930A5186767436A8
+COPY relay-spawn.ps1 bytes=46276 sha16=BD9D46CF970AF36F
+COPY relay-watch.ps1 bytes=27836 sha16=3E972A89EEFA3E51
+COPY AGENT-RELAY.md bytes=68950 sha16=F8AD1B803A0A0C92
+COPY RELAY-SOP.md bytes=7455 sha16=882011499729E86C
+ADAPT answers=docs\relay\adaptation-answers.json applied=8/8 status=confirmed missing=
+WRITE RELAY-ADAPTATION.md created source=answers bytes=6428
+ADAPT_CHECK doc=docs\RELAY-ADAPTATION.md placeholders=0 source=answers
+AGENTS action=appended reason=n/a before=[bytes=40 sha16=116ADCFECAC3C022] after=[bytes=5734 sha16=A0C65142E2FE7E60] bom=False
+WRITE relay-runtime.json bytes=824 mode=session_tool
+WRITE ACTIVATION-PROMPT.txt bytes=8112
+LEDGER absent (the launcher creates it at activation; the installer never writes it)
+ASCII_CHECK file=relay-lock.ps1 non_ascii=0 bom=False bytes=43402
+ASCII_CHECK file=start-relay.ps1 non_ascii=0 bom=False bytes=66507
+ASCII_CHECK file=relay-ledger.ps1 non_ascii=0 bom=False bytes=55335
+ASCII_CHECK file=relay-spawn.ps1 non_ascii=0 bom=False bytes=46276
+ASCII_CHECK file=relay-watch.ps1 non_ascii=0 bom=False bytes=27836
+AGENTS_MARKERS begin=1 end=1
+LOCK_STATUS exit=0 line=LOCK_FREE path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\.relay.lock
+DRYRUN exit=0 verdict=OK artifact=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\install-dryrun.txt
+INSTALL_VERDICT=PASS
+ADAPTATION_STATUS=confirmed
+ADAPTATION_SOURCE=answers
+ADAPTATION_DOC=docs\RELAY-ADAPTATION.md
+ADAPTATION_QUESTIONS=
+INSTALL_REPORT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\install-report.md
+ACTIVATION_PROMPT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-adapt-confirmed\docs\relay\ACTIVATION-PROMPT.txt
+INSTALL_RUNTIME=mcode
+WARN_COUNT=0
+15:34:12 CASE_PASS adapt_missing_answers_exit_two exit=2
+15:34:15 CASE_PASS b13_install_with_stage_titles_exit_zero exit=0
+15:34:15 CASE_PASS b13_descriptor_carries_stage_titles titles=1. alpha stage
+2. beta stage
+3. gamma stage
+15:34:16 CASE_PASS b13_launcher_reports_stage_titles_source line=OK stage_titles source=descriptor
+15:34:16 CASE_PASS b13_cli_prompt_has_real_stage_list 
+15:34:16 CASE_PASS b13_cli_prompt_has_no_generic_stage_list 
+15:34:16 CASE_PASS b13_cli_prompt_gate_path_uses_forward_slashes 
+15:34:16 CASE_PASS b13_cli_prompt_has_no_backslash_gate_path 
+15:34:16 CASE_PASS b13_cli_prompt_has_no_backslash_relay_path 
+15:34:16 CASE_PASS b13_cli_prompt_spawn_command_uses_forward_slashes 
+15:34:16 CASE_PASS b13_cli_prompt_spawn_command_has_no_backslash 
+15:34:16 CASE_PASS b13_cli_prompt_command_style_rule_survives 
+15:34:19 CASE_PASS b13_mcode_install_exit_zero exit=0
+15:34:19 CASE_PASS b13_mcode_descriptor_has_no_stage_titles titles=
+15:34:20 CASE_PASS b13_mcode_prompt_keeps_windows_gate_path 
+15:34:20 CASE_PASS b13_mcode_prompt_has_no_forward_slash_gate_path 
+15:34:20 CASE_PASS b13_mcode_prompt_keeps_generic_stage_list 
+15:34:20 CASE_PASS b13_mcode_prompt_has_no_spawn_command_prompt_form 
+15:34:20 CASE_PASS b13_mcode_prompt_keeps_windows_relay_paths 
+15:34:22 CASE_PASS f6_append_stage_ok exit=0
+15:34:23 CASE_PASS f6_stage_done_committed exit=0
+15:34:23 CASE_PASS f6_session_registered_by_gate line=LEDGER_SESSION_REGISTERED session=sess-f6-alpha stage=1 source=stage_field
+15:34:23 CASE_PASS f6_sessions_trail_has_the_session count=1
+15:34:25 CASE_PASS f6_repeat_commit_does_not_duplicate_session exit=0 count=1
+15:34:26 CASE_PASS f6_sessions_append_does_not_duplicate_session exit=0 count=1
+15:34:26 CASE_PASS f6_trail_is_append_only sessions=sess-f6-alpha
+15:34:28 CASE_PASS f6_fallback_uses_running_link_id line=LEDGER_SESSION_REGISTERED session=sess-f6-beta stage=1 source=ledger_next_session_id
+15:34:29 CASE_PASS f6_no_session_id_is_skipped_not_faked exit=0 count=0
+15:34:29 CASE_PASS f5_house_rule_names_done lines=1
+15:34:29 CASE_PASS f5_ledger_seed_names_done 
+15:34:29 CASE_PASS f5_ledger_seed_has_no_old_rule 
+15:34:29 CASE_PASS f5_protocol_stop_conditions_name_done 
+15:34:29 CASE_PASS f5_protocol_has_no_old_stop_rule 
+15:34:29 CASE_PASS f5_protocol_copies_are_byte_identical 
+15:34:29 CASE_PASS b38a7_block_permit_gate 
+15:34:29 CASE_PASS b38a7_block_adopt_lines_carry_nonce 
+15:34:29 CASE_PASS b38a7_skill_adopt_lines_carry_nonce 
+15:34:29 CASE_PASS b38a7_openclaw_shard_verify_no_adopt 
+15:34:29 CASE_PASS b38a7_cc-haha_adopt_lines_carry_nonce 
+15:34:29 CASE_PASS b38a7_claude-code_adopt_lines_carry_nonce 
+15:34:29 CASE_PASS b38a7_codex_adopt_lines_carry_nonce 
+15:34:29 CASE_PASS b38a7_protocol_permit_gate_section 
+15:34:29 CASE_PASS b38a7_lock_usage_adopt_carries_nonce 
+15:34:31 CASE_PASS f5_done_chain_is_exhausted_not_runnable exit=3 line=FAIL reason=chain_exhausted current_stage=2 max_stages=1
+15:34:34 CASE_PASS gate_refuses_running_chain_at_stage_cap exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:done all_done=true
+15:34:36 CASE_PASS gate_still_starts_below_stage_cap exit=0 cap_hit=False
+15:34:39 CASE_PASS link_naming_claude-code_launcher_exit_zero exit=0
+15:34:39 CASE_PASS link_naming_claude-code_uses_zero_padded_form new_form_hits=6
+15:34:39 CASE_PASS link_naming_claude-code_has_no_legacy_form legacy_hits=0
+15:34:41 CASE_PASS link_naming_mcode_launcher_exit_zero exit=0
+15:34:41 CASE_PASS link_naming_mcode_uses_zero_padded_form new_form_hits=3
+15:34:41 CASE_PASS link_naming_mcode_has_no_legacy_form legacy_hits=0
+15:34:41 CASE_PASS link_naming_cli_header_names_the_link 
+15:34:41 CASE_PASS link_naming_cli_handoff_names_next_link 
+15:34:41 CASE_PASS link_naming_rule_rejects_legacy_sample legacy_sample_matched=False
+15:34:43 CASE_PASS cap_hint_all_done_is_refused exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:done all_done=true
+15:34:43 CASE_PASS cap_hint_all_done_reports_stage_summary exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:done all_done=true
+15:34:43 CASE_PASS cap_hint_all_done_reports_all_done_state exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:done all_done=true
+15:34:43 CASE_PASS cap_hint_all_done_picks_its_own_hint exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:done all_done=true
+15:34:43 CASE_PASS cap_hint_all_done_hints_are_exclusive leaked=
+15:34:44 CASE_PASS cap_hint_open_stage_is_refused exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:pending all_done=false
+15:34:44 CASE_PASS cap_hint_open_stage_reports_stage_summary exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:pending all_done=false
+15:34:44 CASE_PASS cap_hint_open_stage_reports_all_done_state exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:pending all_done=false
+15:34:44 CASE_PASS cap_hint_open_stage_picks_its_own_hint exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=1:done,2:pending all_done=false
+15:34:44 CASE_PASS cap_hint_open_stage_hints_are_exclusive leaked=
+15:34:45 CASE_PASS cap_hint_no_records_is_refused exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=none all_done=unknown
+15:34:45 CASE_PASS cap_hint_no_records_reports_stage_summary exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=none all_done=unknown
+15:34:45 CASE_PASS cap_hint_no_records_reports_all_done_state exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=none all_done=unknown
+15:34:45 CASE_PASS cap_hint_no_records_picks_its_own_hint exit=3 line=FAIL reason=chain_at_stage_cap current_stage=2 max_stages=2 stages=none all_done=unknown
+15:34:45 CASE_PASS cap_hint_no_records_hints_are_exclusive leaked=
+15:34:45 CASE_PASS cap_hint_open_stage_refuses_to_close_chain text_has_set_status=False
+15:34:45 CASE_PASS cap_hint_all_done_says_how_to_close 
+15:34:45 CASE_PASS cap_hint_reason_is_unchanged 
+15:34:46 CASE_PASS chain_status_all_done_reads exit=0 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=1:done,2:done all_done=true open_stages=0
+15:34:46 CASE_PASS chain_status_all_done_reports_its_shape expect=cap_reached=true stages=1:done,2:done all_done=true open_stages=0 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=1:done,2:done all_done=true open_stages=0
+15:34:46 CASE_PASS chain_status_all_done_keeps_the_state_line 
+15:34:47 CASE_PASS chain_status_all_done_agrees_with_launcher_stages ledger=1:done,2:done launcher=1:done,2:done
+15:34:47 CASE_PASS chain_status_all_done_agrees_with_launcher_all_done ledger=true launcher=true
+15:34:48 CASE_PASS chain_status_open_stage_reads exit=0 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=1:done,2:pending all_done=false open_stages=1
+15:34:48 CASE_PASS chain_status_open_stage_reports_its_shape expect=cap_reached=true stages=1:done,2:pending all_done=false open_stages=1 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=1:done,2:pending all_done=false open_stages=1
+15:34:48 CASE_PASS chain_status_open_stage_keeps_the_state_line 
+15:34:49 CASE_PASS chain_status_open_stage_agrees_with_launcher_stages ledger=1:done,2:pending launcher=1:done,2:pending
+15:34:49 CASE_PASS chain_status_open_stage_agrees_with_launcher_all_done ledger=false launcher=false
+15:34:50 CASE_PASS chain_status_no_records_reads exit=0 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=none all_done=unknown open_stages=none
+15:34:50 CASE_PASS chain_status_no_records_reports_its_shape expect=cap_reached=true stages=none all_done=unknown open_stages=none line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=none all_done=unknown open_stages=none
+15:34:50 CASE_PASS chain_status_no_records_keeps_the_state_line 
+15:34:51 CASE_PASS chain_status_no_records_agrees_with_launcher_stages ledger=none launcher=none
+15:34:51 CASE_PASS chain_status_no_records_agrees_with_launcher_all_done ledger=unknown launcher=unknown
+15:34:52 CASE_PASS chain_status_below_cap_reads exit=0 line=LEDGER_CHAIN current_stage=1 max_stages=2 cap_reached=false stages=1:running,2:pending all_done=false open_stages=2
+15:34:52 CASE_PASS chain_status_below_cap_reports_its_shape expect=cap_reached=false stages=1:running,2:pending all_done=false open_stages=2 line=LEDGER_CHAIN current_stage=1 max_stages=2 cap_reached=false stages=1:running,2:pending all_done=false open_stages=2
+15:34:52 CASE_PASS chain_status_below_cap_keeps_the_state_line 
+15:34:52 CASE_PASS chain_status_no_numbers_reads exit=0 line=LEDGER_CHAIN current_stage= max_stages= cap_reached=unknown stages=1:done all_done=true open_stages=0
+15:34:52 CASE_PASS chain_status_no_numbers_reports_its_shape expect=cap_reached=unknown stages=1:done all_done=true open_stages=0 line=LEDGER_CHAIN current_stage= max_stages= cap_reached=unknown stages=1:done all_done=true open_stages=0
+15:34:52 CASE_PASS chain_status_no_numbers_keeps_the_state_line 
+15:34:53 CASE_PASS chain_status_legacy_stage_key_reads exit=0 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=1:done,2:done all_done=true open_stages=0
+15:34:53 CASE_PASS chain_status_legacy_stage_key_reports_its_shape expect=cap_reached=true stages=1:done,2:done all_done=true open_stages=0 line=LEDGER_CHAIN current_stage=2 max_stages=2 cap_reached=true stages=1:done,2:done all_done=true open_stages=0
+15:34:53 CASE_PASS chain_status_legacy_stage_key_keeps_the_state_line 
+15:34:54 CASE_PASS chain_status_legacy_stage_key_agrees_with_launcher_stages ledger=1:done,2:done launcher=1:done,2:done
+15:34:54 CASE_PASS chain_status_legacy_stage_key_agrees_with_launcher_all_done ledger=true launcher=true
+15:34:55 CASE_PASS chain_status_no_identity_key_reads exit=0 line=LEDGER_CHAIN current_stage=1 max_stages=2 cap_reached=false stages=#0:done all_done=true open_stages=0
+15:34:55 CASE_PASS chain_status_no_identity_key_reports_its_shape expect=cap_reached=false stages=#0:done all_done=true open_stages=0 line=LEDGER_CHAIN current_stage=1 max_stages=2 cap_reached=false stages=#0:done all_done=true open_stages=0
+15:34:55 CASE_PASS chain_status_no_identity_key_keeps_the_state_line 
+15:34:55 CASE_PASS chain_status_keeps_the_stage_count_distinct the count and the list share a key name; the line prefix must tell them apart
+15:34:56 CASE_PASS auto_finalize_open_stage_is_not_closed 
+15:34:56 CASE_PASS auto_finalize_open_stage_raises_no_warn 
+15:34:56 CASE_PASS auto_finalize_open_stage_leaves_ledger_running status=running
+15:34:56 CASE_PASS auto_finalize_open_stage_still_exits_three exit=3
+15:34:58 CASE_PASS auto_finalize_dry_run_announces_the_skip 
+15:34:58 CASE_PASS auto_finalize_dry_run_writes_nothing status=running
+15:34:58 CASE_PASS auto_finalize_dry_run_still_exits_three exit=3
+15:34:59 CASE_PASS auto_finalize_is_off_by_default status=running
+15:34:59 CASE_PASS auto_finalize_off_keeps_the_cap_fail 
+15:35:06 CASE_PASS auto_finalize_held_lock_is_refused warn=True
+15:35:06 CASE_PASS auto_finalize_held_lock_reason_names_the_gate 
+15:35:06 CASE_PASS auto_finalize_held_lock_leaves_ledger_running status=running
+15:35:06 CASE_PASS auto_finalize_held_lock_still_exits_three exit=3
+15:35:06 CASE_PASS auto_finalize_held_lock_is_not_stolen 
+15:35:10 CASE_PASS auto_finalize_closes_the_chain 
+15:35:10 CASE_PASS auto_finalize_ledger_reaches_done status=done
+15:35:10 CASE_PASS auto_finalize_reports_both_hashes 
+15:35:10 CASE_PASS auto_finalize_swaps_in_its_own_hint 
+15:35:10 CASE_PASS auto_finalize_invents_no_second_reason 
+15:35:10 CASE_PASS auto_finalize_close_still_exits_three exit=3
+15:35:12 CASE_PASS auto_finalize_rerun_reports_exhausted fail=FAIL reason=chain_exhausted current_stage=2 max_stages=2
+15:35:12 CASE_PASS auto_finalize_rerun_never_finalizes_twice 
+15:35:12 CASE_PASS auto_finalize_rerun_exits_three exit=3
+15:35:15 CASE_PASS ephemeral_fake_claude_ran exit=0
+15:35:15 CASE_PASS ephemeral_entry_appears_without_the_switch key=C--Users-Duanyi-AppData-Local-Temp-agentask-relay-selftest-20261217-153153-repo-ephemeral
+15:35:19 CASE_PASS ephemeral_spawn_with_switch_exits_zero exit=0
+15:35:19 CASE_PASS ephemeral_spawn_reports_the_cleanup 
+15:35:19 CASE_PASS ephemeral_entry_is_gone_after_the_switch key=C--Users-Duanyi-AppData-Local-Temp-agentask-relay-selftest-20261217-153153-repo-ephemeral
+15:35:19 CASE_PASS ephemeral_transcript_is_kept_as_evidence 
+15:35:19 CASE_PASS ephemeral_cleanup_touches_no_other_registry 
+15:35:19 CASE_PASS ephemeral_no_lock_state_in_the_toolkit_repo path=F:\soft\00selfmade\agentask-relay\docs\relay\.spawn-inflight.json
+15:35:22 CASE_PASS ephemeral_launcher_install_exit_zero exit=0
+15:35:23 CASE_PASS ephemeral_launcher_carries_the_flag 
+15:35:25 CASE_PASS ephemeral_launcher_is_off_by_default 
+15:35:27 CASE_PASS host_project_install_exit_zero exit=0
+15:35:29 CASE_PASS host_project_mismatch_reported line=WARN host_project_mismatch expected=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28 actual_key=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28\repo-nested reason=host_projects_are_keyed_by_exact_workspace_path hint=the_chain_runs_in_the_repository_root_and_cannot_be_filed_under_another_project; register_the_repository_root_as_a_project_or_re-run_with_-AllowHostMismatch_for_parent_hosting
+15:35:29 CASE_PASS host_project_mismatch_names_the_key repo=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28\repo-nested
+15:35:29 CASE_PASS host_project_mismatch_explains_the_rule line=WARN host_project_mismatch expected=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28 actual_key=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28\repo-nested reason=host_projects_are_keyed_by_exact_workspace_path hint=the_chain_runs_in_the_repository_root_and_cannot_be_filed_under_another_project; register_the_repository_root_as_a_project_or_re-run_with_-AllowHostMismatch_for_parent_hosting
+15:35:30 CASE_PASS host_project_match_is_quiet line=INFO host_project_key exact_workspace_dir=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28\repo-nested
+15:35:30 CASE_PASS host_project_key_always_reported repo=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28\repo-nested
+15:35:31 CASE_PASS host_project_mismatch_hard_fails exit=2
+15:35:31 CASE_PASS host_project_mismatch_explains_the_hard_stop exit=2
+15:35:33 CASE_PASS host_project_parent_hosting_is_explicit 
+15:35:33 CASE_PASS parent_hosting_is_not_silent 
+15:35:33 CASE_PASS initiator_session_is_recorded 
+15:35:33 CASE_PASS chain_identity_is_reported 
+15:35:36 CASE_PASS host_project_exact_launch_exit_zero exit=0
+15:35:36 CASE_PASS seed_records_chain_identity 
+15:35:36 CASE_PASS seed_records_host_project 
+15:35:36 CASE_PASS prompt_carries_chain_banner 
+15:35:36 CASE_PASS prompt_names_the_host_project_key 
+15:35:36 CASE_PASS prompt_asks_for_the_workspace_dir_argument 
+15:35:36 CASE_PASS prompt_never_hands_out_the_project_argument 
+15:35:38 CASE_PASS b38_case_only_near_miss_warns exit=0
+15:35:38 CASE_PASS b38_case_only_near_miss_uses_the_operator_string value=c:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container28\repo-nested
+15:35:38 CASE_PASS b38_case_only_near_miss_is_not_a_hard_stop exit=0
+15:35:42 CASE_PASS b38_install_exit_zero exit=0
+15:35:43 CASE_PASS b38_host_project_not_an_ancestor_hard_fails exit=2
+15:35:43 CASE_PASS b38_host_project_not_an_ancestor_names_the_rule exit=2
+15:35:46 CASE_PASS b38_installer_accepts_the_host_project exit=0
+15:35:46 CASE_PASS b38_installer_records_the_host_project_verbatim value=F:\some\project\row
+15:35:47 CASE_PASS b38_host_project_exact_launch_exit_zero exit=0
+15:35:47 CASE_PASS b38_seed_records_the_workspace_dir_value value=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\container38\repo-nested
+15:35:47 CASE_PASS b38_seed_records_the_field_name field=workspace_dir
+15:35:47 CASE_PASS b38_prompt_hands_out_the_workspace_dir 
+15:35:47 CASE_PASS b38_prompt_never_hands_out_the_project_argument 
+15:35:48 CASE_PASS b25_lock_acquired exit=0 text=LOCK_ACQUIRED holder=sess-a stage=0 ttl_s=600 ttl_source=parameter path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b25\.relay.lock
+
+15:35:48 CASE_PASS b25_prespawn_permit exit=0 text=SPAWN_PERMIT ok nonce=2eb7d3024f3e47c5 owner=sess-a stage=1 expires_in_s=300 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b25\.spawn-permit.json
+NEXT put the nonce into the next prompt, then spawn; the next link must run relay-lock.ps1 -Action verify -SessionId <its own session id> -Nonce 2eb7d3024f3e47c5 as its first action
+
+15:35:48 CASE_PASS b25_prespawn_nonce_shape nonce=2eb7d3024f3e47c5
+15:35:49 CASE_PASS b25_second_prespawn_refused exit=3 text=SPAWN_REFUSED reason=permit_outstanding nonce=2eb7d3024f3e47c5 expires_at=12/17/2026 15:40:48
+
+15:35:50 CASE_PASS b25_verify_wrong_nonce exit=3 text=PERMIT_INVALID reason=nonce_mismatch permit_nonce=2eb7d3024f3e47c5
+
+15:35:50 CASE_PASS b25_verify_consumes_permit exit=0 text=SPAWN_VERIFIED ok nonce=2eb7d3024f3e47c5 from=sess-a to=sess-b driver_adopted=false stage=0
+
+15:35:51 CASE_PASS b25_permit_single_use exit=3 text=PERMIT_INVALID reason=permit_consumed consumed_by=sess-b
+
+15:35:52 CASE_PASS b25_job_registered exit=0 text=JOB_REGISTERED pid=150788 owner=sess-b total=1
+
+15:35:53 CASE_PASS b25_live_job_blocks_spawn exit=5 text=SPAWN_REFUSED reason=background_jobs_live owner=sess-b pids=150788 hint=clear them with -Action job-clear once they finished
+
+15:35:54 CASE_PASS b25_prespawn_after_job_clear exit=0 text=SPAWN_PERMIT ok nonce=727915f0599c4256 owner=sess-b stage=2 expires_in_s=300 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b25\.spawn-permit.json
+NEXT put the nonce into the next prompt, then spawn; the next link must run relay-lock.ps1 -Action verify -SessionId <its own session id> -Nonce 727915f0599c4256 as its first action
+
+15:35:56 CASE_PASS b25_stop_blocks_spawn exit=3 text=SPAWN_REFUSED reason=chain_stopped note=selftest path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b25\.stop
+
+15:35:57 CASE_PASS b25_stop_blocks_verify exit=3 text=PERMIT_INVALID reason=chain_stopped note=selftest
+
+15:35:59 CASE_PASS b25_permit_still_outstanding exit=3 text=SPAWN_REFUSED reason=permit_outstanding nonce=727915f0599c4256 expires_at=12/17/2026 15:40:54
+
+15:36:00 CASE_PASS b25_gate_status_line exit=0 text=GATE holder=sess-b stop=no permit=outstanding jobs_live=0 pids= lock=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b25\.relay.lock
+GATE_INFLIGHT live=0 pid= path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b25\.spawn-inflight.json
+
+15:36:01 CASE_PASS b25_lock_not_mine exit=5 text=SPAWN_REFUSED reason=lock_not_mine holder=sess-b requester=sess-zzz
+
+15:36:02 CASE_PASS nohead_fixture_really_has_no_head probe=
+15:36:07 CASE_PASS nohead_install_exit_zero exit=0 tail=ACTIVATION_PROMPT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-nohead\docs\relay\ACTIVATION-PROMPT.txt | INSTALL_RUNTIME=mcode | WARN_COUNT=1
+15:36:07 CASE_PASS nohead_install_reports_none hits=1
+15:36:09 CASE_PASS nohead_dryrun_exit_zero exit=0 tail=The gate holds its own lock docs\relay\.ledger.lock, separate from the chain lock, so a ledger write cannot interleave with another writer. | DRYRUN prompt_preview_end | DONE exit=0 target=zero batch
+15:36:09 CASE_PASS nohead_dryrun_reports_none line=OK head=none dirty_files=17
+15:36:09 CASE_PASS nohead_dryrun_no_null_deref exit=0
+15:36:13 CASE_PASS b27_empty_next_session_id_clears exit=0 value=[]
+15:36:14 CASE_PASS b27_non_empty_next_session_id_still_sets exit=0 value=sess-b27-new
+15:36:17 CASE_PASS b27_blocked_chain_does_not_register_stale_id exit=0 sessions=0 line=LEDGER_SESSION_SKIPPED stage=1 reason=chain_not_running status=blocked
+15:36:20 CASE_PASS b27_done_with_open_stage_is_refused exit=3 line=LEDGER_FAIL reason=status_done_but_stages_open open_stages=2 hint=send_stage_done_for_every_declared_stage_first
+15:36:21 CASE_PASS b27_blocked_without_reason_is_refused exit=3
+15:36:23 CASE_PASS b27_unknown_status_is_refused exit=2
+15:36:24 CASE_PASS b27_stop_recipe_commits_in_one_patch exit=0 status=blocked blocked_on=needs a human decision on scope next=[]
+15:36:25 CASE_PASS b27_spawn_refuses_blocked_chain exit=3 line=SPAWN_LEDGER status=blocked path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b27-status\docs\relay.json
+15:36:27 CASE_PASS b27_spawn_dryrun_only_warns exit=0
+15:36:30 CASE_PASS b28_clean_ledger_exits_zero exit=0 line=DOCTOR_VERDICT ok findings=0
+15:36:30 CASE_PASS b28_doctor_reports_the_sha_it_read line=DOCTOR_STATE path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b28-doctor-clean\docs\relay.json sha256=BC516BFB50DCBB5C6BB76EDE3534428403B11FD311B2D8D3C3ADBCC5961068D2 status=running current_stage=1 max_stages=3 stages=1 sessions=0 notes=0
+15:36:30 CASE_PASS b28_doctor_writes_no_byte before=BC516BFB50DCBB5C6BB76EDE3534428403B11FD311B2D8D3C3ADBCC5961068D2 after=BC516BFB50DCBB5C6BB76EDE3534428403B11FD311B2D8D3C3ADBCC5961068D2
+15:36:30 CASE_PASS b28_doctor_takes_no_lock_and_leaves_no_temp files=1->1
+15:36:32 CASE_PASS b28_dangling_exit_is_three exit=3
+15:36:32 CASE_PASS b28_missing_stage_is_reported line=DANGLING current_stage=2 stage_missing=2
+15:36:32 CASE_PASS b28_dead_next_session_is_reported line=DANGLING next_session_id=sess-b28-stale reason=dead_pointer status=blocked
+15:36:32 CASE_PASS b28_blocked_without_reason_is_reported line=DANGLING status=blocked blocked_on_present=false
+15:36:32 CASE_PASS b28_verdict_counts_every_finding line=DOCTOR_VERDICT dangling findings=3
+15:36:32 CASE_PASS b28_reporting_writes_nothing before=5C998FC16FF9386CEBD3102C9D51E3ECE60E111E52FB1E7602A0A4D98A3D8908 after=5C998FC16FF9386CEBD3102C9D51E3ECE60E111E52FB1E7602A0A4D98A3D8908
+15:36:34 CASE_PASS b28_fresh_seed_is_not_dangling exit=0
+15:36:37 CASE_PASS b28_stage_beyond_cap_is_reported exit=3 line=DANGLING current_stage=9 max_stages=3 reason=beyond_stage_cap
+15:36:37 CASE_PASS b28_duplicate_stage_id_is_reported line=DANGLING stage_id=9 reason=duplicate_stage_id count=2
+15:36:37 CASE_PASS b28_duplicate_is_reported_once_with_count hits=1
+15:36:39 CASE_PASS b28_done_with_open_stage_is_reported exit=3 line=DANGLING status=done reason=open_stages open_stages=2
+15:36:42 CASE_PASS b28_stage_keyed_ledger_is_not_dangling exit=0 out=DOCTOR_VERDICT ok findings=0
+15:36:42 CASE_PASS b28_stage_key_counts_as_the_current_stage line=
+15:36:44 CASE_PASS b28_stage_without_any_key_is_reported_once hits=2
+15:36:44 CASE_PASS b28_unnamed_stages_are_not_duplicates out=DANGLING current_stage=1 stage_missing=1 DANGLING stage_index=0 reason=stage_id_missing DANGLING stage_index=1 reason=stage_id_missing DOCTOR_VERDICT dangling findings=3
+15:36:47 CASE_PASS b29_current_schema_needs_no_migration exit=0 line=MIGRATE_VERDICT none hints=0
+15:36:47 CASE_PASS b29_migrate_hint_writes_no_byte before=1882B447FC91F7CA98289BCCA737B472D4AC82790A71F510841C816AEEFB16DC after=1882B447FC91F7CA98289BCCA737B472D4AC82790A71F510841C816AEEFB16DC
+15:36:47 CASE_PASS b29_migrate_hint_takes_no_lock files=1->1
+15:36:47 CASE_PASS b29_migrate_hint_is_not_doctor out=MIGRATE_STATE path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b29-hint-clean\docs\relay.json sha256=1882B447FC91F7CA98289BCCA737B472D4AC82790A71F510841C816AEEFB16DC stages=1 max_stages=3 | MIGRATE_VERDICT none hints=0
+15:36:51 CASE_PASS b29_stage_key_is_reported_with_rename exit=3 line=MIGRATE_HINT scope=stage index=0 item=stage_key_not_id key=stage rename_to=id effect=commit_resolves_stage_done_by_id
+15:36:51 CASE_PASS b29_every_stage_key_is_reported hits=2 line=MIGRATE_VERDICT suggested hints=2
+15:36:51 CASE_PASS b29_doctor_and_migrate_hint_answer_different_questions doctor_exit=0 hint_exit=3
+15:36:54 CASE_PASS b29_missing_stage_id_is_reported line=MIGRATE_HINT scope=stage index=0 item=stage_id_missing keys=title,status
+15:36:54 CASE_PASS b29_unknown_stage_status_is_reported line=MIGRATE_HINT scope=stage index=0 item=stage_status_unknown status=complete
+15:36:54 CASE_PASS b29_unparsable_max_stages_is_reported line=MIGRATE_HINT scope=ledger item=stage_max_unknown value=(none) effect=stage_cap_cannot_be_compared
+15:36:54 CASE_PASS b29_hint_count_matches_lines hits=3 line=MIGRATE_VERDICT suggested hints=3
+15:36:55 CASE_PASS b29_mutation_anchor_is_unique anchor_hits=1
+15:36:56 CASE_PASS b29_own_stage_key_guard_has_teeth exit=3 line=LEDGER_FAIL reason=rule_edited_own_stage_key stage_id=1 key=title
+15:36:56 CASE_PASS b29_refused_commit_wrote_nothing sha=C715F81A23B594BE50C7694D2890964C60CA5FBC7D6E2B1EF55D5623D4C27BCE
+15:36:59 CASE_PASS b29_own_stage_key_guard_allows_declared_keys exit=0 line=LEDGER_COMMITED before=213E4AC9CE4CA393D3DDB1DA958E566AC623AF17A01098FBD4FF37885F4F9366 after=ACAE1A19AB836857C78A4ABDBA7649B904ECDC6EFDE9F1A7D9892D8BB5140B45 stages=1->1 sessions=0->0 notes=0->0 current_stage=1->1 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b29-guard-control\docs\relay.json
+15:37:02 CASE_PASS b29_stage_done_zero_does_not_match_id_less_stage exit=3 line=LEDGER_FAIL reason=stage_not_found stage_done=0 hint=append_stage_first_or_use_an_id_already_in_the_ledger
+15:37:03 CASE_PASS b29_non_numeric_stage_done_is_refused exit=2 tail=LEDGER_CAS_OK sha256=A4B13B1287C37BF8608B17EC037F30A0B157A9D206D6289F99E789456BA02921 | LEDGER_FAIL reason=stage_done_not_an_integer value=one hint=use_the_numeric_id_of_a_stage_in_the_ledger
+15:37:06 CASE_PASS b30_absent_trail_arrays_count_zero exit=0 line=LEDGER_STATE path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b30-array-count\docs\relay.json sha256=AA20FDDB0D1C1354E9BE7019B49F3BFA6182241BC14823D4E95663606039700B status=running current_stage=1 max_stages=2 stages=1 sessions=0 notes=0 updated_at=
+15:37:09 CASE_PASS b30_session_prefix_is_not_the_same_session exit=0 count=2 line=LEDGER_SESSION_REGISTERED session=sess-b30-alpha stage=1 source=stage_field
+15:37:11 CASE_PASS b30_stage_fields_cannot_rewrite_identity exit=2 line=LEDGER_FAIL reason=stage_fields_rewrites_identity stage_id=1 key=id hint=identity_keys_are_not_stage_fields
+15:37:12 CASE_PASS b30_non_numeric_append_stage_id_is_refused exit=2 tail=LEDGER_CAS_OK sha256=ED56E06CBABAE1D1446229863272F370D0B385DC9E706A9FA132AA4C1A0AC88C | LEDGER_FAIL reason=append_stage_id_not_an_integer value=7a hint=append_stage_id_is_the_number_the_stage_cap_counts
+15:37:15 CASE_PASS b30_bump_needs_a_numeric_current_stage exit=2 tail=LEDGER_CAS_OK sha256=51D4B8A7E101697424EED67ADF262EE794BB4D8D9261A130AD2B03927BBD5A32 | LEDGER_FAIL reason=current_stage_not_an_integer value=two hint=bump_current_stage_needs_a_numeric_current_stage_to_count_from
+15:37:18 CASE_PASS b30_batch_scan_judges_every_ledger exit=3 line=MIGRATE_SCAN_VERDICT ledgers=3 hints=2 unreadable=1
+15:37:18 CASE_PASS b30_batch_scan_keeps_going_after_a_missing_ledger scans=3 hints=2
+15:37:20 CASE_PASS b30_clean_batch_exits_zero exit=0 line=MIGRATE_SCAN_VERDICT ledgers=1 hints=0 unreadable=0
+15:37:26 CASE_PASS b31_install_exit_zero exit=0
+15:37:28 CASE_PASS b31_prompt_carries_the_hand_over_gate exit=0 chars=7656
+15:37:28 CASE_PASS b31_prompt_has_no_empty_rule_bullet chars=7656
+15:37:30 CASE_PASS b31_openclaw_prompt_uses_the_permit_flow exit=0 chars=8721
+15:37:30 CASE_PASS b31_openclaw_prompt_never_adopts_the_lock exit=0
+15:37:30 CASE_PASS b31_explicit_runtime_beats_the_descriptor exit=0
+15:37:30 CASE_PASS b31_runtime_mismatch_is_loud exit=0
+15:37:36 CASE_PASS b31_openclaw_install_exit_zero exit=0 out=ADAPTATION_STATUS=pending ~ ADAPTATION_SOURCE=defaults ~ ADAPTATION_DOC=docs\RELAY-ADAPTATION.md ~ ADAPTATION_QUESTIONS=docs\relay\adaptation-questions.md ~ INSTALL_REPORT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-openclaw\docs\relay\install-report.md ~ ACTIVATION_PROMPT=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-openclaw\docs\relay\ACTIVATION-PROMPT.txt ~ INSTALL_RUNTIME=openclaw ~ WARN_COUNT=1
+15:37:38 CASE_PASS b31_openclaw_install_yields_the_permit_flow exit=0 chars=8771 out=- Ledger writes go through the gate docs\relay\relay-ledger.ps1, never by hand. Recipe: (1) run pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status and read sha256 from its LEDGER_STATE line. (2) Write an ASCII JSON patch file under docs\relay\ using only append-only intent: stage_done, stage_fields, append_stage, sessions_append, notes_append, ledger_docs_append, blocked_on_append, set_status, bump_current_stage, next_session_id. The one exception is stage_session_id: it rebinds the stage the chain is on to the session that is actually running it, and only when the chain is running, that stage is not done, and the new id is a uuid (protocol section 18). (3) Validate it with -DryRun on the same command. (4) Commit it with -Action commit and that same sha256. A stale sha means the ledger moved under you: re-read status, rebuild the patch, retry once. Exit codes: 0 committed, 2 bad argument, 3 refused (CAS conflict or rule violation), 4 lock timeout, 5 unreadable patch. status=running is reserved for the human who starts the chain. If the gate refuses and you cannot satisfy it, stop and report rather than editing the ledger directly. ~ - Git write operations (commit, push, tag, stash, checkout) are a human checkpoint: never perform them, stop and report instead. ~ - Write intermediate artifacts to files. Keep the conversation to pointers and conclusions. Do not fabricate acceptance evidence. ~ - On completion: write the file named in RELAY_ARTIFACT, then commit that hand-off through the ledger gate (recipe above; it re-reads what it wrote and refuses to rewrite entries you did not create) with THREE intents in ONE patch: stage_done=<your stage id>, bump_current_stage, and next_session_id=<the session id the spawn tool returns>; then write the next-stage prompt: copy this prompt file over docs\relay\next-relay-prompt.txt, change RELAY_STAGE=1 to RELAY_STAGE=2, change the phrase "relay stage 1" to "relay stage 2", change RELAY_ARTIFACT=docs\relay\stage-1-inventory.md to RELAY_ARTIFACT=docs\relay\stage-2-inventory.md, change RELAY_LINK=relay-01of02 to RELAY_LINK=relay-02of02, and change nothing else; then run relay-lock.ps1 -Action prespawn -Stage 1 and refuse to spawn unless it prints SPAWN_PERMIT, then start the next link with the sessions_spawn tool (workspace = C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-openclaw, task = relay-02of02-<short stage name>, prompt = the full text of docs\relay\next-relay-prompt.txt), then hand the lock over with relay-lock.ps1 -Action verify -SessionId <the new session id> -Nonce <the nonce from SPAWN_PERMIT>. Never adopt the lock without a permit. LAST STAGE: if your stage number equals max_stages in docs/relay.json, this is the last stage: do not copy this prompt over, do not start the next link with the sessions_spawn tool, and do not hand the lock over to a new session; keep this whole completion rule line in the prompt file and mark the next-link part as not to be executed, so that the words "then start the next link with the sessions_spawn tool" stay in the file. A prompt that lost this line fails the wiring check, so never delete it. ~ - If the chain must stop: commit status=blocked with what is missing through the ledger gate (blocked_on_append plus set_status=blocked and an empty next_session_id), release the lock with relay-lock.ps1 -Action release, mark the chain stopped with relay-lock.ps1 -Action stop-mark -Note <why>, and explain in the final reply. Never start a next session in that case. ~ The gate holds its own lock docs\relay\.ledger.lock, separate from the chain lock, so a ledger write cannot interleave with another writer. ~ DRYRUN prompt_preview_end ~ DONE exit=0 target=b31o
+15:37:38 CASE_PASS b31_spawn_gate_rule_is_assigned hits=2
+15:37:41 CASE_PASS b31_ledger_missing_sessions_array_still_accepts_stage_done exit=0 line=LEDGER_COMMITED before=679EC4FC25D5D43150BD2C579303813AC7F40764B90DA0E8E0E31AA0FCF0B7F9 after=029D19122EDFBFBF8D6AEFA7C8141D8652BAD7BBB5A81D66FDA65C4A1CF70B84 stages=1->1 sessions=0->1 notes=0->0 current_stage=1->1 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-ledger-trail\docs\relay.json
+15:37:41 CASE_PASS b31_ledger_missing_sessions_array_registers_the_trail count=1
+15:37:45 CASE_PASS b31_ledger_append_to_missing_array_writes_no_null exit=0 sessions="sess-b31-x"
+15:37:45 CASE_PASS b31_ledger_commit_counts_match_status_action_counts line=LEDGER_COMMITED before=0F0D7B4364E1980806E847EB00A895E59813F76CCCEC0426F2FC3ACD79A0324B after=16C14BEECEE33E99620F9D03AC9B194C05A5F26DFAA4B84ED6483EA9B1DB2006 stages=1->1 sessions=0->1 notes=0->0 current_stage=1->1 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-ledger-null\docs\relay.json
+15:37:47 CASE_PASS b31_launcher_ttl_invalid_exit_two exit=2 text=FAIL reason=ttl_invalid value=abc hint=expected_an_integer
+15:37:49 CASE_PASS b31_launcher_max_stages_invalid_exit_two exit=2 text=FAIL reason=max_stages_invalid value=abc hint=expected_an_integer
+15:37:51 CASE_PASS b31_installer_ttl_invalid_exit_two exit=2 text=FAIL reason=ttl_invalid value=abc hint=expected_an_integer
+15:37:54 CASE_PASS b31_installer_max_stages_invalid_exit_two exit=2 text=FAIL reason=max_stages_invalid value=abc hint=expected_an_integer
+15:37:57 CASE_PASS b31_ledger_append_object_payload_stays_json_object exit=0 notes={"text":"hello","ts":"2026-01-01"}
+15:37:59 CASE_PASS b31_ledger_append_stage_cannot_pre_mark_done exit=2 line=LEDGER_FAIL reason=append_stage_status_not_allowed status=done hint=append_stage_declares_a_pending_stage_use_stage_done_to_close_it
+15:38:02 CASE_PASS b31_ledger_stage_fields_non_object_is_rejected exit=2 line=LEDGER_FAIL reason=stage_fields_not_an_object kind=String hint=stage_fields_is_an_object_of_key_value_pairs
+15:38:05 CASE_PASS b31_ledger_bump_current_stage_requires_real_boolean exit=2 line=LEDGER_FAIL reason=bump_current_stage_not_a_boolean value=true hint=bump_current_stage_is_a_json_boolean
+15:38:08 CASE_PASS b31_ledger_paths_is_refused_for_non_batch_actions exit=2 line=LEDGER_FAIL reason=ledger_paths_not_supported_for_action action=status hint=-LedgerPaths_is_only_for_-Action_migrate-hint
+15:38:11 CASE_PASS b31_ledger_lock_with_future_timestamp_is_taken_over exit=0 line=LEDGER_LOCK_TAKEOVER age_s=31 kept=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-ledger-futurelock\docs\relay\.ledger.lock.stale.1797493090740
+15:38:13 CASE_PASS b31_ledger_unreadable_returns_gate_exit_code_not_one exit=3 line=LEDGER_FAIL reason=ledger_unreadable path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b31-ledger-unreadable\docs\relay\adir
+15:38:15 CASE_PASS b31l_lock_acquired exit=0 text=LOCK_ACQUIRED holder=b31l-a stage=0 ttl_s=600 ttl_source=parameter path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l\.relay.lock
+
+15:38:15 CASE_PASS b31l_lock_reports_the_ttl_source text=LOCK_ACQUIRED holder=b31l-a stage=0 ttl_s=600 ttl_source=parameter path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l\.relay.lock
+
+15:38:16 CASE_PASS b31l_prespawn_issues_a_permit exit=0 text=SPAWN_PERMIT ok nonce=704e00de98af4e6a owner=b31l-a stage=2 expires_in_s=300 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l\.spawn-permit.json
+NEXT put the nonce into the next prompt, then spawn; the next link must run relay-lock.ps1 -Action verify -SessionId <its own session id> -Nonce 704e00de98af4e6a as its first action
+
+15:38:17 CASE_PASS b31l_verify_without_a_nonce_is_refused exit=6 text=PERMIT_INVALID reason=nonce_required
+
+15:38:18 CASE_PASS b31l_verify_with_a_nonce_is_accepted exit=0 text=SPAWN_VERIFIED ok nonce=704e00de98af4e6a from=b31l-a to=b31l-b driver_adopted=false stage=0
+
+15:38:20 CASE_PASS b31l_second_lock_acquired exit=0
+15:38:21 CASE_PASS b31l_adopt_without_a_permit_is_refused exit=3 text=LOCK_REFUSED reason=permit_required hint=take a permit with -Action prespawn before the hand-over
+
+15:38:23 CASE_PASS b31l_adopt_without_a_nonce_is_refused exit=3 text=LOCK_REFUSED reason=nonce_required
+
+15:38:25 CASE_PASS b31l_adopt_with_a_nonce_is_accepted exit=0 text=LOCK_ADOPTED holder=b31l-d prev_holder=b31l-c stage=0 nonce=bd4dad834187411d
+
+15:38:26 CASE_PASS b31l_broken_lock_is_taken_over exit=0 text=LOCK_TAKEOVER stale_holder=unknown age_s=-1 reason=unreadable_lock kept=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l3\.relay.lock.stale.1797493106459
+LOCK_ACQUIRED holder=b31l-e stage=0 ttl_s=5400 ttl_source=default path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l3\.relay.lock
+
+15:38:26 CASE_PASS b31l_broken_lock_leaves_no_stack text=LOCK_TAKEOVER stale_holder=unknown age_s=-1 reason=unreadable_lock kept=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l3\.relay.lock.stale.1797493106459
+LOCK_ACQUIRED holder=b31l-e stage=0 ttl_s=5400 ttl_source=default path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l3\.relay.lock
+
+15:38:28 CASE_PASS b31l_status_of_a_broken_lock exit=0 text=LOCK_STATE state=UNREADABLE holder=unknown prev_holder= stage= age_s=-1 ttl_s=0 path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l3\.relay.lock reason=unreadable_lock
+
+15:38:29 CASE_PASS b31l_ttl_comes_from_the_descriptor exit=0 text=LOCK_ACQUIRED holder=b31l-f stage=0 ttl_s=60 ttl_source=descriptor path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l4\.relay.lock
+
+15:38:30 CASE_PASS b31l_new_chain_clears_a_leftover_permit exit=0 text=LOCK_PERMIT_CLEARED path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l5\.spawn-permit.json
+LOCK_ACQUIRED holder=b31l-g stage=0 ttl_s=5400 ttl_source=default path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\b31l5\.relay.lock
+
+15:38:30 CASE_PASS b31l_protocol_documents_the_new_refusals missing=
+15:38:30 CASE_PASS b31_protocol_documents_the_permit_flow chars=42393
+15:38:30 CASE_PASS b31_protocol_lists_every_lock_action missing=
+15:38:30 CASE_PASS b31_ledger_refusal_tokens_are_documented gate_missing= doc_missing=
+15:38:33 CASE_PASS b32_legacy_stage_can_be_closed exit=0 status=done
+15:38:33 CASE_PASS b32_legacy_stage_keeps_its_shape keys=stage,title,status,finished_at
+15:38:33 CASE_PASS b32_legacy_trail_records_the_stage_number line=LEDGER_SESSION_REGISTERED session=sess-b32-legacy stage=1 source=ledger_next_session_id
+15:38:33 CASE_PASS b32_other_legacy_stage_is_untouched status=pending
+15:38:36 CASE_PASS b32_modern_id_wins_over_legacy_key exit=0 legacy=in_progress modern=done
+15:38:39 CASE_PASS b32_unknown_stage_is_still_refused exit=3
+15:38:42 CASE_PASS b32_mutant_with_legacy_first_closes_the_wrong_stage exit=0 legacy=done modern=in_progress
+15:38:42 CASE_PASS b32_protocol_documents_the_legacy_compat hits=2
+15:38:42 CASE_PASS b32_protocol_copies_are_identical same=True
+15:38:42 CASE_PASS b33_protocol_documents_confirmation_round hits=2
+15:38:42 CASE_PASS b33_protocol_copies_are_identical same=True
+15:38:42 CASE_PASS b33_activation_step0_precedes_launcher i0=678 i1=981
+15:38:42 CASE_PASS b33_activation_step0_is_one_round_and_append_only 
+15:38:42 CASE_PASS b33_activation_step0_refuses_unclear_goal 
+15:38:42 CASE_PASS b33_mutant_without_step0_is_detected mutant_i0=-1
+15:38:42 CASE_PASS b33_managed_block_carries_confirmation_rule hits=2
+15:38:42 CASE_PASS b33_skill_documents_confirmation_round hits=4
+15:38:42 CASE_PASS b33_sop_documents_confirmation_round hits=2
+15:38:42 CASE_PASS b33_installed_packet_carries_step0 i0=1202
+15:38:47 CASE_PASS b34_force_baseline_packet_present path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b34-force\docs\relay\ACTIVATION-PROMPT.txt
+15:38:47 CASE_PASS b34_force_baseline_markers_located begin=38 end=3602
+15:38:51 CASE_PASS b34_force_action_replaced line=AGENTS action=replaced reason=n/a before=[bytes=107 sha16=FE30B3CBCF66C857] after=[bytes=5724 sha16=4F05C78169790B55] bom=False
+15:38:51 CASE_PASS b34_force_drops_stale_block 
+15:38:51 CASE_PASS b34_force_current_block_line_found 
+15:38:51 CASE_PASS b34_force_propagates_current_block 
+15:38:51 CASE_PASS b34_force_drops_stale_packet 
+15:38:51 CASE_PASS b34_force_packet_carries_step0 i0=1235
+15:38:51 CASE_PASS b34_force_keeps_project_prose 
+15:38:51 CASE_PASS b34_real_sample_shape keys=22 stages=6
+15:38:51 CASE_PASS b34_real_stage3_located idx=2
+15:38:51 CASE_PASS b34_real_stage3_has_session len=36
+15:38:53 CASE_PASS b34_real_status_ok code=0
+15:38:53 CASE_PASS b34_real_status_legacy_render 
+15:38:54 CASE_PASS b34_real_cas_conflict_exit3 code=3
+15:38:54 CASE_PASS b34_real_cas_conflict_reason 
+15:38:54 CASE_PASS b34_real_cas_conflict_bytes_intact 
+15:38:56 CASE_PASS b34_real_commit_ok code=0
+15:38:56 CASE_PASS b34_real_commit_marker 
+15:38:56 CASE_PASS b34_real_session_trail_stage_field branch=already_registered
+15:38:56 CASE_PASS b34_real_session_trail_exactly_once hits=1
+15:38:56 CASE_PASS b34_real_trail_append_delta delta=0 branch=already_registered
+15:38:56 CASE_PASS b34_real_stage3_done status=done
+15:38:56 CASE_PASS b34_real_stage_count_kept n=6
+15:38:56 CASE_PASS b34_real_stage3_keys_preserved diff=0
+15:38:56 CASE_PASS b34_real_no_id_injection_any_stage 
+15:38:56 CASE_PASS b34_real_finished_at_kept 
+15:38:56 CASE_PASS b34_real_other_stages_untouched 
+15:38:56 CASE_PASS b34_real_top_keys_survive 
+15:38:56 CASE_PASS b34_real_top_values_preserved 
+15:38:56 CASE_PASS b34_real_only_gate_keys_added 
+15:38:56 CASE_PASS b34_real_original_readonly sha=67E1E5886874CD69
+15:39:01 CASE_PASS b35_install_exit_zero exit=0
+15:39:01 CASE_PASS b35_kit_installed 
+15:39:02 CASE_PASS b35_lock_acquired exit=0
+15:39:10 CASE_PASS b35_handover_exit_zero exit=0
+15:39:10 CASE_PASS b35_handover_pre_adopted 
+15:39:10 CASE_PASS b35_handover_lock_adopted 
+15:39:10 CASE_PASS b35_lock_handed_over_before_the_child_started holder=d3b58ad7-2f83-4da7-bf3b-64536402a587
+15:39:10 CASE_PASS b35_lock_holder_is_the_new_link holder=d3b58ad7-2f83-4da7-bf3b-64536402a587
+15:39:10 CASE_PASS b35_permit_is_consumed_by_the_handover consumed_by=d3b58ad7-2f83-4da7-bf3b-64536402a587
+15:39:22 CASE_PASS b35_child_failure_exit_three exit=3
+15:39:22 CASE_PASS b35_child_failure_reports_the_reason 
+15:39:22 CASE_PASS b35_child_failure_releases_the_lock 
+15:39:22 CASE_PASS b35_no_lock_is_left_behind lock=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b35-handover\docs\relay\.relay.lock
+15:39:23 CASE_PASS b35_unknown_turn_flag_is_not_passed line=SPAWN_COMMAND claude --output-format json --session-id f0112250-cfd4-4d27-92fc-b1de08fea2c4 --add-dir C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b35-handover --permission-mode bypassPermissions --allowedTools Bash,Read,Write,Edit,Glob,Grep --settings C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b35-handover\docs\relay\relay-settings.json -p <prompt from file>
+15:39:23 CASE_PASS b35_unknown_turn_flag_is_reported 
+15:39:25 CASE_PASS b35_known_turn_flag_is_passed line=SPAWN_COMMAND claude --output-format json --session-id dae1b798-b12a-42a4-bc02-899f6ec75a0b --add-dir C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b35-handover --permission-mode bypassPermissions --allowedTools Bash,Read,Write,Edit,Glob,Grep --settings C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b35-handover\docs\relay\relay-settings.json --max-turns 3 -p <prompt from file>
+15:39:25 CASE_PASS b35_known_turn_flag_is_not_warned 
+15:39:27 CASE_PASS b36_mirror_root_is_resolved code=2
+15:39:27 CASE_PASS b36_mirror_drift_fails_verify exit=2
+15:39:27 CASE_PASS b36_mirror_drift_names_the_copy 
+15:39:27 CASE_PASS b36_mirror_missing_names_the_copy 
+15:39:27 CASE_PASS b36_mirror_leftover_is_reported 
+15:39:29 CASE_PASS b36_publish_exit_zero exit=0
+15:39:29 CASE_PASS b36_publish_repairs_the_mirror mirror=BD9D46CF970AF36F tool=BD9D46CF970AF36F
+15:39:29 CASE_PASS b36_publish_ships_the_turn_cap_fix 
+15:39:29 CASE_PASS b36_publish_restores_the_missing_file 
+15:39:31 CASE_PASS b36_mirror_verify_is_green_after_publish exit=0
+15:39:32 CASE_PASS b36_probe_is_skipped_when_primary_is_pinned code=0
+15:39:33 CASE_PASS b36_nomirror_switch_is_honoured exit=0
+15:39:34 CASE_PASS b36_explicit_missing_mirror_fails exit=2
+15:39:34 CASE_PASS b36_pull_never_touches_a_mirror 
+15:39:34 CASE_PASS lock_param_not_shadowing_PID hits=0
+15:39:37 CASE_PASS b37_install_exit_zero exit=0
+15:39:37 CASE_PASS b37_descriptor_exists path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b37-cchaha\docs\relay\relay-runtime.json
+15:39:37 CASE_PASS b37_descriptor_runtime_is_cc_haha runtime=cc-haha
+15:39:37 CASE_PASS b37_descriptor_link_mode_is_cli_driver mode=cli_driver
+15:39:37 CASE_PASS b37_rule_goes_to_both_files path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b37-cchaha\CLAUDE.md
+15:39:37 CASE_PASS b37_claude_md_carries_the_cc_haha_spawn_rule 
+15:39:37 CASE_PASS b37_rule_forbids_the_create_session_tool 
+15:39:39 CASE_PASS b37_mcode_contract_install_exit_zero exit=0
+15:39:40 CASE_PASS b37_host_mismatch_is_refused exit=2
+15:39:40 CASE_PASS b37_host_mismatch_names_the_reason 
+15:39:42 CASE_PASS b37_cc_haha_host_is_accepted exit=0
+15:39:43 CASE_PASS b37_a_plain_cli_host_is_not_mistaken_for_cc_haha exit=0
+15:39:45 CASE_PASS b43_install_exit_zero exit=0
+15:39:45 CASE_PASS b43_kit_installed 
+15:39:46 CASE_PASS b43_claim_exit_zero exit=0
+15:39:46 CASE_PASS b43_claim_is_reported 
+15:39:46 CASE_PASS b43_claim_names_stage_and_session 
+15:39:46 CASE_PASS b43_inflight_ledger_is_written path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b43-inflight\docs\relay\.spawn-inflight.json
+15:39:46 CASE_PASS b43_claim_carries_an_attempt_id attempt=a-20261217-153946-99035ebb
+15:39:46 CASE_PASS b43_the_ledger_holds_the_attempt attempts=1 first=a-20261217-153946-99035ebb
+15:39:46 CASE_PASS b43_a_second_claim_of_a_live_stage_is_refused exit=5
+15:39:46 CASE_PASS b43_the_refusal_names_the_reason 
+15:39:47 CASE_PASS b43_the_check_sees_the_live_attempt exit=5
+15:39:47 CASE_PASS b43_the_check_names_the_reason 
+15:39:47 CASE_PASS b43_inflight_record_exit_zero exit=0
+15:39:47 CASE_PASS b43_inflight_record_is_reported 
+15:39:48 CASE_PASS b43_a_closed_attempt_is_history_not_a_blocker exit=0
+15:39:48 CASE_PASS b43_the_stale_attempt_is_claimed_first exit=0
+15:39:49 CASE_PASS b43_a_dead_attempt_is_not_live exit=3
+15:39:49 CASE_PASS b43_the_dead_attempt_is_reported_as_stale 
+15:39:50 CASE_PASS b43_inflight_clear_exit_zero exit=0
+15:39:50 CASE_PASS b43_inflight_clear_is_reported 
+15:39:50 CASE_PASS b43_a_cleared_stage_does_not_block_anymore exit=0
+15:39:50 CASE_PASS b43_a_cleared_stage_reports_none 
+15:39:51 CASE_PASS b43_the_quiet_attempt_is_claimed exit=0
+15:39:51 CASE_PASS b43_a_quiet_attempt_is_not_stale exit=5
+15:39:51 CASE_PASS b43_a_quiet_attempt_is_reported_as_suspect 
+15:39:52 CASE_PASS b43_a_quiet_attempt_still_blocks_a_second_claim exit=5
+15:39:53 CASE_PASS b43_the_live_attempt_of_the_driver_is_claimed exit=0
+15:39:54 CASE_PASS b43_the_driver_refuses_the_second_spawn exit=3
+15:39:54 CASE_PASS b43_the_driver_names_the_reason 
+15:39:54 CASE_PASS b43_the_driver_reports_the_stage 
+15:39:54 CASE_PASS b43_the_stub_runtime_did_not_run marker=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\marker43.txt
+15:39:54 CASE_PASS b43_the_driver_did_not_report_success 
+15:39:54 CASE_PASS b43_the_evidence_file_has_no_end_marker bytes=118
+15:39:57 CASE_PASS b43_the_control_run_starts_the_stub_runtime marker=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\marker43.txt
+15:39:57 CASE_PASS b43_the_control_run_exits_zero exit=0
+15:39:57 CASE_PASS b43_the_control_run_reports_success 
+15:39:58 CASE_PASS b43_a_dry_run_of_a_clean_stage_exits_zero exit=0
+15:39:58 CASE_PASS b43_a_dry_run_reports_the_stage 
+15:39:58 CASE_PASS b43_a_dry_run_writes_no_evidence_file file=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b43-inflight\docs\relay\relay-spawn-output\20eba4b9-b0ae-44a8-8275-cae4fb5c1709.txt
+15:39:58 CASE_PASS b43_a_dry_run_does_not_execute 
+15:40:01 CASE_PASS b44_install_exit_zero exit=0
+15:40:01 CASE_PASS b44_the_watchdog_is_installed path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b44-kit\docs\relay\relay-watch.ps1
+15:40:02 CASE_PASS b44_the_lock_is_taken exit=0
+15:40:02 CASE_PASS b44_the_lock_uses_the_new_default_ttl line=LOCK_ACQUIRED holder=8b9d2757-f0b5-4606-b427-ed6a1a2292aa stage=1 ttl_s=5400 ttl_source=descriptor path=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\repo-b44-kit\docs\relay\.relay.lock
+15:40:02 CASE_PASS b44_the_descriptor_carries_the_new_ttl lock_ttl_seconds=5400
+15:40:02 CASE_PASS b44_the_lock_record_carries_renew_after renew_after=12/17/2026 16:25:02
+15:40:02 CASE_PASS b44_the_device_mirror_exists path=F:\soft\00selfmade\agentask-relay\device\relay-watch.ps1
+15:40:02 CASE_PASS b44_the_device_mirror_is_verbatim dev=3E972A89EEFA3E51 tpl=3E972A89EEFA3E51
+15:40:03 CASE_PASS b44_a_done_chain_is_not_dangling exit=0
+15:40:03 CASE_PASS b44_a_done_chain_has_no_findings line=DOCTOR_VERDICT ok findings=0
+15:40:03 CASE_PASS b44_a_done_chain_is_not_past_the_cap 
+15:40:03 CASE_PASS b44_a_done_chain_has_no_missing_stage 
+15:40:05 CASE_PASS b44_a_blocked_chain_is_not_dangling exit=0
+15:40:05 CASE_PASS b44_a_blocked_chain_has_no_findings line=DOCTOR_VERDICT ok findings=0
+15:40:06 CASE_PASS b44_a_running_chain_past_the_cap_is_still_dangling exit=3
+15:40:06 CASE_PASS b44_the_running_chain_names_the_cap 
+15:40:06 CASE_PASS b44_the_running_chain_names_the_missing_stage 
+15:40:08 CASE_PASS b44_the_dead_attempt_is_claimed exit=0
+15:40:09 CASE_PASS b44_a_dead_link_is_dangling exit=3
+15:40:09 CASE_PASS b44_the_dead_link_is_named line=DANGLING stage=3 reason=stage_session_dead attempt=a-20261217-154008-2f709474
+15:40:11 CASE_PASS b44_the_live_attempt_is_claimed exit=0
+15:40:12 CASE_PASS b44_a_live_link_is_not_dangling exit=0
+15:40:12 CASE_PASS b44_a_live_link_is_not_named_dead 
+15:40:14 CASE_PASS b44_the_quiet_attempt_is_claimed exit=0
+15:40:15 CASE_PASS b44_a_quiet_link_is_not_dangling exit=0
+15:40:15 CASE_PASS b44_a_quiet_link_is_not_named_dead 
+15:40:17 CASE_PASS b44_the_watchdog_calls_a_quiet_link_suspect line=2026-12-17 15:40:17 WATCH state=SUSPECT chain_status=running stage=3/5 stage_state=in_progress holder=sess-b44-quiet gate=5 reason=inflight_suspect dead_streak=0 respawn_count=0 chain_age_s=3 chain_max_s=21600
+15:40:17 CASE_PASS b44_the_watchdog_does_not_kill_a_quiet_link exit=0
+15:40:18 CASE_PASS b44_the_watchdog_names_the_dead_link line=2026-12-17 15:40:18 WATCH state=DEAD chain_status=running stage=3/5 stage_state=in_progress holder=sess-b44-dead gate=3 reason=inflight_stale dead_streak=1 respawn_count=0 chain_age_s=-1 chain_max_s=21600
+15:40:18 CASE_PASS b44_the_watchdog_exits_three_on_a_dead_link exit=3
+15:40:18 CASE_PASS b44_the_once_mode_writes_no_state_file 
+15:40:18 CASE_PASS b44_the_once_mode_writes_no_log 
+15:40:18 CASE_PASS b44_the_once_mode_takes_no_watch_lock 
+15:40:20 CASE_PASS b44_the_watchdog_reports_the_live_link line=2026-12-17 15:40:19 WATCH state=RUNNING chain_status=running stage=3/5 stage_state=in_progress holder=sess-b44-live gate=5 reason=inflight_live dead_streak=0 respawn_count=0 chain_age_s=10 chain_max_s=21600
+15:40:20 CASE_PASS b44_the_watchdog_did_not_touch_the_toolkit_repo 
+15:40:20 CASE_PASS b44_every_completion_rule_has_a_last_stage_clause count=3
+15:40:20 CASE_PASS b44_the_cli_marker_survives count=1
+15:40:20 CASE_PASS b44_the_mcode_marker_survives count=2
+15:40:20 CASE_PASS b44_the_openclaw_marker_survives count=2
+15:40:20 CASE_PASS b44_the_protocol_has_the_watchdog_section 
+15:40:20 CASE_PASS b44_the_protocol_has_the_terminal_exemption 
+15:40:20 CASE_PASS b44_the_protocol_has_the_dead_link_rule 
+15:40:20 CASE_PASS b44_the_protocol_has_the_rerun_budget 
+15:40:20 CASE_PASS b44_the_protocol_has_the_model_id_source 
+15:40:20 CASE_PASS b44_the_protocol_has_the_last_stage_recipe 
+15:40:20 CASE_PASS b44_the_protocol_carries_the_new_ttl 
+15:40:20 CASE_PASS b44_the_protocol_names_the_model_descriptor 
+15:40:21 CASE_PASS b45_the_doctor_reports_the_split exit=3 line=DANGLING stage=2 session_id=bbbbbbbb-1111-2222-3333-444444444444 next_session_id=dddddddd-1111-2222-3333-444444444444 reason=stage_session_mismatch
+15:40:21 CASE_PASS b45_the_doctor_names_both_ids 
+15:40:22 CASE_PASS b45_a_bound_stage_is_not_a_split exit=0
+15:40:23 CASE_PASS b45_the_rebind_is_accepted exit=0
+15:40:23 CASE_PASS b45_the_rebind_is_echoed LEDGER_STAGE_SESSION_REBOUND stage=2 before=bbbbbbbb-1111-2222-3333-444444444444 after=dddddddd-1111-2222-3333-444444444444
+15:40:23 CASE_PASS b45_the_rebind_registers_the_live_session 
+15:40:23 CASE_PASS b45_the_stage_carries_the_live_session session_id=dddddddd-1111-2222-3333-444444444444
+15:40:23 CASE_PASS b45_the_dead_attempt_stays_in_the_trail sessions=aaaaaaaa-1111-2222-3333-444444444444,bbbbbbbb-1111-2222-3333-444444444444,dddddddd-1111-2222-3333-444444444444
+15:40:24 CASE_PASS b45_the_doctor_is_clean_after_the_rebind exit=0
+15:40:25 CASE_PASS b45_the_completion_still_commits exit=0
+15:40:25 CASE_PASS b45_the_completion_registers_the_live_session 
+15:40:25 CASE_PASS b45_the_completion_does_not_register_the_dead_one 
+15:40:25 CASE_PASS b45_the_stage_is_closed status=done
+15:40:27 CASE_PASS b45_the_bad_uuid_refusal exit=2 line=LEDGER_FAIL reason=stage_session_id_invalid value=not-a-uuid hint=stage_session_id_must_be_a_uuid
+15:40:29 CASE_PASS b45_the_not_running_refusal exit=2 line=LEDGER_FAIL reason=stage_session_rebind_not_running status=pending hint=only_a_running_chain_can_rebind_a_stage_session
+15:40:31 CASE_PASS b45_the_closed_stage_refusal exit=2 line=LEDGER_FAIL reason=stage_session_rebind_closed_stage stage=2 hint=a_closed_stage_keeps_the_session_that_ran_it
+15:40:32 CASE_PASS b45_the_unchanged_refusal exit=2 line=LEDGER_FAIL reason=stage_session_id_unchanged stage=2 session=bbbbbbbb-1111-2222-3333-444444444444
+15:40:34 CASE_PASS b45_the_in_use_refusal exit=2 line=LEDGER_FAIL reason=stage_session_id_in_use stage=2 session=dddddddd-1111-2222-3333-444444444444 used_by_stage=1
+15:40:36 CASE_PASS b45_the_with_stage_done_refusal exit=2 line=LEDGER_FAIL reason=stage_session_id_with_stage_done hint=rebind_the_running_stage_and_close_it_in_two_separate_patches
+15:40:38 CASE_PASS b45_the_typo_refusal exit=2 line=LEDGER_FAIL reason=patch_unknown_key key=stage_session_ids allowed=stage_done,stage_fields,append_stage,sessions_append,notes_append,ledger_docs_append,blocked_on_append,set_status,bump_current_stage,next_session_id,stage_session_id
+15:40:38 CASE_PASS b45_the_protocol_copies_are_identical 
+15:40:38 CASE_PASS b45_the_protocol_has_the_rebind_section 
+15:40:38 CASE_PASS b45_the_protocol_names_the_finding 
+15:40:38 CASE_PASS b45_the_protocol_names_every_patch_key missing=
+15:40:38 CASE_PASS b45_the_protocol_lists_every_refusal missing=
+15:40:38 CASE_PASS b45_the_skill_names_the_rebind_key 
+15:40:38 CASE_PASS b45_the_prompt_names_the_rebind_key 
+15:40:38 CASE_PASS b45_the_gate_names_every_patch_key missing=
+15:40:40 CASE_PASS b49_install_exit_zero exit=0
+15:40:40 CASE_PASS b49_the_dead_pid_fixture_is_really_gone pid=974571
+15:40:43 CASE_PASS b49_the_spawn_run_succeeds exit=0
+15:40:43 CASE_PASS b49_the_spawn_run_starts_the_runtime marker=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153\marker49.txt
+15:40:43 CASE_PASS b49_the_spawn_run_reports_the_pids 
+15:40:43 CASE_PASS b49_the_attempt_row_is_in_the_ledger attempts=1
+15:40:43 CASE_PASS b49_the_runtime_pid_is_in_the_attempt pid=364528
+15:40:43 CASE_PASS b49_the_driver_pid_is_in_the_attempt driver_pid=372036
+15:40:43 CASE_PASS b49_the_old_record_has_no_driver_pid attempt=a-20261217-154042-71b34aa8
+15:40:44 CASE_PASS b49_an_old_record_accepts_the_driver_pid exit=0
+15:40:44 CASE_PASS b49_the_old_record_now_carries_the_driver_pid 
+15:40:44 CASE_PASS b49_the_dead_fixture_is_claimed exit=0
+15:40:45 CASE_PASS b49_the_dead_fixture_records_both_pids exit=0
+15:40:46 CASE_PASS b49_both_pids_gone_is_reported_as_stale exit=3
+15:40:46 CASE_PASS b49_both_pids_gone_names_the_proof 
+15:40:46 CASE_PASS b49_the_death_proof_beats_the_fresh_output_file 
+15:40:47 CASE_PASS b49_the_half_dead_fixture_is_recorded exit=0
+15:40:47 CASE_PASS b49_one_live_pid_is_not_a_death_proof 
+15:40:47 CASE_PASS b49_one_live_pid_keeps_blocking exit=5
+15:40:49 CASE_PASS b49_the_other_half_dead_fixture_is_recorded exit=0
+15:40:49 CASE_PASS b49_a_live_driver_is_not_a_death_proof exit=5
+15:40:50 CASE_PASS b49_the_claim_over_a_dead_attempt_exits_zero exit=0
+15:40:50 CASE_PASS b49_the_claim_prints_the_auto_clear 
+15:40:50 CASE_PASS b49_the_auto_clear_names_the_proof 
+15:40:50 CASE_PASS b49_the_claim_creates_a_new_attempt old=a-20261217-154044-0324af24 new=a-20261217-154050-19013341
+15:40:50 CASE_PASS b49_the_old_attempt_is_cleared state=cleared
+15:40:50 CASE_PASS b49_the_old_attempt_names_the_auto_clear ended_by=gate:auto-clear:runtime_and_driver_processes_gone
+15:40:50 CASE_PASS b49_the_quiet_fixture_is_claimed exit=0
+15:40:51 CASE_PASS b49_a_quiet_attempt_is_suspect exit=5
+15:40:52 CASE_PASS b49_a_quiet_attempt_still_blocks_a_second_claim exit=5
+15:40:52 CASE_PASS b49_a_quiet_attempt_is_never_auto_cleared 
+15:40:52 CASE_PASS b49_the_protocol_copies_are_identical 
+15:40:52 CASE_PASS b49_the_protocol_names_every_new_fact missing=
+15:40:52 CASE_PASS b49_the_skill_names_every_new_fact missing=
+15:40:52 CASE_PASS b49_the_lock_prints_the_death_proof 
+15:40:52 CASE_PASS b49_the_lock_never_prints_a_live_verdict 
+15:40:52 CASE_PASS b49_the_watch_has_the_wall_clock 
+15:40:52 CASE_PASS b49_the_spawn_records_the_pids 
+15:40:52 CASE_PASS b49_the_spawn_reports_the_turn_signal 
+15:40:52 CASE_PASS b49_the_device_mirror_of_relay-lock.ps1_is_identical template=3A3020CC2BC77F50 device=3A3020CC2BC77F50
+15:40:52 CASE_PASS b49_the_device_mirror_of_relay-spawn.ps1_is_identical template=BD9D46CF970AF36F device=BD9D46CF970AF36F
+15:40:52 CASE_PASS b49_the_device_mirror_of_relay-watch.ps1_is_identical template=3E972A89EEFA3E51 device=3E972A89EEFA3E51
+15:40:55 CASE_PASS b49_a_locked_ledger_is_refused_with_a_verdict exit=3
+15:40:55 CASE_PASS b49_a_locked_ledger_never_crashes exit=3
+15:40:56 CASE_PASS b50_the_fixture_takes_the_chain_lock exit=0
+15:40:57 CASE_PASS b50_the_fixture_claims_the_stage exit=0 attempt=a-20261217-154057-c1552c1e
+15:40:58 CASE_PASS b50_the_fixture_records_two_live_pids exit=0
+15:40:58 CASE_PASS b50_the_gate_calls_the_attempt_alive exit=5
+15:41:00 CASE_PASS b50_once_reports_the_wall_clock exit=3
+15:41:00 CASE_PASS b50_once_never_kills_a_process alive=True
+15:41:00 CASE_PASS b50_once_writes_nothing 
+15:41:11 CASE_PASS b50_the_watch_run_exits_zero exit=0
+15:41:11 CASE_PASS b50_the_wall_clock_is_the_reason 
+15:41:11 CASE_PASS b50_the_watch_kills_both_trees 
+15:41:11 CASE_PASS b50_both_processes_are_gone 
+15:41:11 CASE_PASS b50_the_evidence_file_gets_the_end_marker 
+15:41:11 CASE_PASS b50_the_attempt_is_closed_as_failed state=failed
+15:41:11 CASE_PASS b50_the_patch_is_never_refused_as_missing 
+15:41:11 CASE_PASS b50_both_patches_are_committed count=2
+15:41:11 CASE_PASS b50_the_chain_is_written_as_blocked status=blocked
+15:41:11 CASE_PASS b50_the_note_reaches_the_ledger notes=1
+15:41:12 CASE_PASS b50_the_chain_lock_is_released exit=0
+15:41:12 CASE_PASS b50_the_watcher_stops_on_the_terminal_ledger 
+15:41:12 CASE_PASS b50_the_watch_lock_is_cleaned_up 
+15:41:27 CASE_PASS b50_the_block_failure_is_reported 
+15:41:27 CASE_PASS b50_the_block_is_retried_on_a_later_poll 
+15:41:27 CASE_PASS b50_the_retry_lands_and_the_watcher_stops 
+15:41:27 CASE_PASS b50_the_retried_chain_ends_blocked status=blocked
+15:41:27 CASE_PASS b50_the_watch_hands_the_absolute_patch_path 
+15:41:27 CASE_PASS b50_a_refusal_carries_the_gate_reason 
+15:41:27 CASE_PASS b50_the_block_retry_is_in_the_source 
+15:41:27 CASE_PASS b50_the_device_mirror_of_relay-watch_is_identical 
+15:41:27 SUITE_END pass=785 fail=0 root=C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153
+15:41:27 MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed kit is still an agent-side step; see tool\references\selftest-*.md for how it was last verified.

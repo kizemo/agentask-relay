@@ -3619,3 +3619,36 @@ b45 判别性（好/坏样本各跑一次）：① **分叉机检** —— 同�
 **本轮留证**：raw `tool\references\selftest-2026-12-17-b49.txt` ＋ 摘要 `tool\references\selftest-2026-12-17-b49.md` ＋ 本轮交接 `handoff-b49-2026-12-17.md`（接力 prompt 按用户口径写在回答正文里、不另建文件）。
 
 **下一环候选**：① **B49 真链验收**：真链上跑一次「起环装置崩溃（kill 驱动）→ 下一环 `inflight-claim` 命中双 pid 皆亡 → 自动接管放行」，把「只在临时夹具验过」升级为真链已验；② **回合信号真运行时取证**：用真 `claude` 跑一环并落盘真实 stdout 尾部字节，确认 `Find-TurnSignal49` 能命中（或确认退回路径可用）；③ **向 ecclaw 项目索取** `handoff-ecclaw-relay-c49-verdict-2026-12-17.md`，对齐两边语义差异（**只对齐语义，不字节复制**）；④ **链级墙钟上限真链验证**：用**自造夹具** + 临时把 `-ChainMaxSeconds` 调小验杀进程树（**不改默认值**）；⑤ 沿用未结项：F7 的 capture 两文件改读描述符、F8（ecclaw 侧）、锁 permit TTL 可配化（人工验收点）、看门狗 `-AutoRespawn` 是否值得开（默认关是有意的）。
+
+### B50（2026-12-17 链级墙钟上限真跑：抓到并修复「死链收尾补丁被闸门按 CWD 判成 `patch_missing`」的真缺陷）
+
+**背景**：B49 交付了「链级墙钟上限」（`relay-watch.ps1 -ChainMaxSeconds`，默认 21600 秒 = 6 小时）：attempt 年龄超限且链还在 RUNNING/SUSPECT ⇒ 判 `DEAD`（`reason=chain_wall_clock_exceeded`）⇒ 杀该 attempt 的进程树（运行时 + 驱动）⇒ 走 §16.3「死链收尾四步」把链收成 `blocked` 并释放锁。但 B49 **只验到源码含字面量**，杀进程树这条分支**从未真跑过**（B49 台账已自陈）。B49 的「下一环候选」④ 就是：**用自造夹具 + 临时把 `-ChainMaxSeconds` 调小（不改默认值）把杀进程分支真跑一遍** —— 本轮做这件事。
+
+**本轮裁决**：先做墙钟分支的**夹具级真跑**（自造仓库 + 真 sleeper 进程 + 真 `taskkill /T /F` + 真台账文件，不跨项目、不碰真链、不改默认值），跑出的缺陷按「根因明确 + 代价可逆 + 有判别性测试兜底」**直接修**（用户既定偏好：明显 bug 不发问卷）。**不碰人工验收点**：`-ChainMaxSeconds` 默认值 21600 不变、锁 permit TTL 仍 300 秒、看门狗 `-AutoRespawn` 默认关。
+
+**抓到的真缺陷（先复现、再定位）**：一次性探针（`%TEMP%\relay-b50-probe.ps1`，不入库）跑出的现场：
+- **好的一面**：墙钟判据**命中**（`state=DEAD reason=chain_wall_clock_exceeded`）⇒ `taskkill /PID <pid> /T /F` 对运行时与驱动两棵进程树都返回 0、两个进程确实消失 ⇒ 证据尾注补上 `SPAWN_EXIT code=watchdog` ⇒ attempt 记 `failed` ⇒ 链锁释放。
+- **坏的一面**：随后**两个台账补丁全部** `WATCH_PATCH_SKIPPED reason=dryrun_failed exit=2` ⇒ 台账仍 `status=running`、`next_session_id` 未清 ⇒ 看门狗此后每轮都是 `state=IDLE reason=no_inflight_attempt`（`chain_age_s=-1`，墙钟不再触发）⇒ **死链再也收不掉、锁还占着**，日志一路刷到 12,730 B。
+- **根因（手动复现坐实）**：`relay-watch.ps1` 的 `Commit-LedgerPatch` 把**仓库相对路径** `docs/relay/<name>` 传给 `relay-ledger.ps1 -Patch`，而台账闸门按**进程 CWD** 解析该路径 ⇒ `LEDGER_FAIL reason=patch_missing`（exit 2）；同一补丁改传**绝对路径** ⇒ `LEDGER_DRYRUN verified=true`（exit 0）。`tool\templates` 全量 grep：`-Patch` 仅 `relay-watch.ps1` 两处（246 / 251 行）出现，无第二处同源缺陷。
+- **影响面比「墙钟分支」大**：**任何死链收尾**（含「阶段会话已死而链仍标 running」的常规 DEAD）只要看门狗不是从仓库根启动就会丢补丁 —— 而无人值守场景恰恰不是从仓库根启动。丢补丁 = 链永远 `running` = 锁不释放 = 后续所有环都被闸门挡住。
+
+**实施（真源 `tool\templates\`，`device\` 逐字镜像）**：
+1. **闸门改收绝对路径**：`relay-watch.ps1` 调 `relay-ledger.ps1 -Patch` 时改传 `$abs`（`$rel` 只保留用于定位写入）⇒ 根因直击，去掉「按 CWD 解析」这层隐式依赖。
+2. **拒绝理由入日志**：新增 `Get-GateDetail49`，把闸门拒绝的首行（`LEDGER_FAIL` / `SPAWN_*` / `LOCK_*`）折成单 token 写进 `WATCH_PATCH_SKIPPED` / `WATCH_PATCH_FAILED` 的 `detail=` ⇒ 这类问题以后不用再手工复现就能从日志读出。
+3. **块写失败逐轮重试**：新增 `$blockRetry49`（`{StageNo; AttemptId}`）＋ 每轮开头的 `Set-ChainBlocked` 重试 ⇒ 成功打 `WATCH_BLOCKED`、失败打 `WATCH_BLOCK_RETRY_FAILED`、DEAD 分支块写失败打 `WATCH_BLOCK_FAILED … the watcher retries the block on every poll` ⇒ **临时性故障不再把死链永久卡在 `running`**。
+
+**文档**：两份 `AGENT-RELAY.md`（`tool\templates\` ≡ `protocol\`，68950 B，sha16 `F8AD1B803A0A0C92`）§16.3 新增「第 3 步的补丁路径必须是绝对路径（B50 修复）」段、§16.1 墙钟条目补「收尾走绝对路径 ＋ 块写失败下一轮重试」；`tool\SKILL.md`（45640 B，sha16 `BFD8FF7D71EB08EF`）装置表看门狗行同步同一句语义。
+
+**自测（家规 1，2026-12-17 真跑）**：`pwsh -NoProfile -File scripts\selftest.ps1 -EvidencePath <temp>\log.txt` ⇒ **进程退出码 0，SUITE_END pass=785 fail=0**（B49 的 757 → 785，b50 新增 **28** 条断言，全程 0 红灯；盘上 `CASE_PASS b50_` 逐条计数 ＝ 28、`CASE_FAIL` ＝ 0）；运行根 `C:\Users\Duanyi\AppData\Local\Temp\agentask-relay-selftest\20261217-153153`，起讫 `15:31:53` → `15:41:27`（约 9 分 34 秒）；raw 留证 `tool\references\selftest-2026-12-17-b50.txt`（85231 B，sha256 `6DCD5EA3BF9161132A62129ADC69692D471995439E293CB3C16DC88F74C31751`），摘要 `tool\references\selftest-2026-12-17-b50.md`（9057 B，sha256 `58BA12332034B1F2C2222D3714BE9B2E1D61CC5CC3E2584E91CACA6EDA8B4BD2`）；`scripts\selftest.ps1` 280123 B，sha256 `6A30A4EDE011627392B498924D720333632080FEB3A87E59CC8F8199807C53F7`。
+
+**判别性（好/坏样本各跑一次）**：① **Scene A 只读对照** —— `-Once` 模式**不杀进程、不写台账、不写日志与状态文件**（协议 §16.1 口径），两进程仍活。② **Scene A 真跑** —— 墙钟超时 ⇒ 杀两棵进程树 ⇒ `WATCH_EVIDENCE_CLOSED` ⇒ attempt 记 `failed` ⇒ 两个补丁都提交 ⇒ 台账 `status=blocked`、`next_session_id=[]`、`notes=1`、`blocked_on=1` ⇒ `LOCK_FREE` ⇒ `WATCH_STOP reason=ledger_terminal` ⇒ 进程全灭、两个锁文件都消失、watcher exit 0。③ **Scene B 块写失败 → 后续轮重试成功** —— 把 `relay-ledger.ps1` 临时挪走 ⇒ 块写失败被报出（`WATCH_BLOCK_FAILED`）⇒ 放回后**后续轮重试成功**（`WATCH_BLOCKED`）⇒ 链最终 `status=blocked`。④ **4 条源码/镜像断言** —— 看门狗源码里**只出现绝对路径**（不含 `'-Patch', $rel`）、拒绝理由入日志、重试分支在位、`device\` 镜像与真源逐字一致。
+
+**发布与门禁（家规 2 + 4）**：`publish-relay.ps1 -Direction publish` ⇒ `RESULT DIRECTION=publish STATUS=OK fail=0 warn=2`（2 条 `SNAPSHOT_DRIFT` 属**预期**，家规 8）；`-Direction verify` ⇒ `STATUS=OK fail=0 warn=2`；`refresh-manifest.ps1` ⇒ `verdict=PASS`、`BOM_FILES=0`、`PS1_NON_ASCII_FILES=0`、`MD_TXT_CR_TOTAL=0`。发布后**盘上回读**：全局 skill 根 `E:\Users\Duanyi\.minimax\.minimax\skills\agentask-relay\templates\relay-watch.ps1` 与镜像根 `C:\Users\Duanyi\.claude\skills\agentask-relay\templates\relay-watch.ps1` 均为 27836 B / sha16 `3E972A89EEFA3E51`（＝真源），两份新留证（`.txt` / `.md`）已同步；`D:\Users\Duanyi\.minimax\skills\agentask-relay` 是**旧 profile 残留副本**，不受 publish 管理。
+
+**未实施 / 未验证（不得声称已修）**：**未做真链实跑** —— 套件从不调用 `session_create`，本轮墙钟验收是**夹具级**（真进程树、真 `taskkill`、真台账文件、真闸门），**不是**真实接力链上的墙钟超时；**`-ChainMaxSeconds` 默认值仍 21600**（只在自测里临时调小）；块写失败时**只重试 blocked 补丁**，首次丢失的 `notes_append` 备注**不补写**（备注仅信息性，有意留）；「看门狗若从仓库根启动则相对路径也能过闸门」是**推断**（闸门按 CWD 解析），本轮未单独跑该对照组；B49 遗留候选①（真链自动接管验收）、②（真运行时回合信号取证）、③（向 ecclaw 索取 verdict 只对齐语义）**仍在挂账**；**未改**：锁 permit TTL 可配化（人工验收点）、看门狗 `-AutoRespawn`（默认关是有意的）、F7 的 capture 两文件改读描述符、F8（ecclaw 侧）；`examples\practilog\docs\relay\` 历史快照**未同步**（家规 8）⇒ publish 的 2 条 `SNAPSHOT_DRIFT` warn 属**预期**。
+
+**本轮工具坑**：① **`-match` 是正则、`$` 是行尾锚点** ⇒ 断言源码里的 `$abs` 字面量时 `-match '\$abs'` **永不匹配** ⇒ 改用 `.Contains()` 字面量比对（本轮为此**连跑两次自测**，两次红灯都落在**同一条自测自己的形状断言**上、产品行为断言全绿 ⇒ 判为断言形状问题而非产品缺陷）；② bash 内联 CJK 会被静默改码 ⇒ 中文串只能用 `edit` / `write` 写入；③ `Set-Location` 后写文件、`Remove-Item` 被硬安全策略拦 ⇒ 一律绝对路径、夹具用唯一目录名（不删任何东西）；④ 同一文件的多个 `edit` 不能并行；⑤ `.ps1` 断言里不能写中文串；⑥ `refresh-manifest.ps1` 递归扫描 `$RepoRoot` 全部文件 ⇒ **HANDOFF.md 必须先落盘再刷清单**，否则清单哈希与文件不一致；⑦ 新增 `tool\references\*` 留证后要**再跑一次 publish**（本轮序：publish → verify → 写 HANDOFF → refresh-manifest）；⑧ PowerShell 数组 splat 按位置传 ⇒ 用显式 `& $pub -Direction publish`；⑨ 看门狗块写失败后会**永久空转**（`state=IDLE reason=no_inflight_attempt`）⇒ 自动化探测必须带超时 / `task_stop`；⑩ 长跑命令用 `2>&1 | Out-String` 会吞中间输出 ⇒ 取证靠产物文件与日志，不靠管道；⑪ 自测的 `-EvidencePath` 文件在**整套跑完之后**才落盘。
+
+**本轮留证**：raw `tool\references\selftest-2026-12-17-b50.txt` ＋ 摘要 `tool\references\selftest-2026-12-17-b50.md` ＋ 本轮交接 `handoff-b50-2026-12-17.md`（11956 B，sha256 `329B8856CE5EF059CA58E4DA78223796CED2A2AEFA87DE16DA00CE51AFB05BD6`）；缺陷现场与修复后现场各留一份探针目录在 `%TEMP%\relay-b50-probe-20261217-150008`（缺陷现场）与 `%TEMP%\relay-b50-probe-20261217-150318`（修复后现场），探针脚本 `%TEMP%\relay-b50-probe.ps1`（**均不进仓库**）。接力 prompt 按用户口径写在回答正文里、**不另建文件**。
+
+**下一环候选**：① **B49 候选①真链验收**（继承）：真链上跑一次「起环装置崩溃（kill 驱动）→ 下一环 `inflight-claim` 命中双 pid 皆亡 → 自动接管放行」，把「只在临时夹具验过」升级为真链已验；② **B49 候选②回合信号真运行时取证**：真 `claude` 跑一环并落盘真实 stdout 尾部字节，确认 `Find-TurnSignal49` 能命中（或确认退回路径可用）；③ **B49 候选③向 ecclaw 索取** `handoff-ecclaw-relay-c49-verdict-2026-12-17.md`，只对齐语义差异、不字节复制；④ **B50 延伸（需人工拍板）**：把「看门狗从非仓库根启动」做成常规部署形态（安装器写死看门狗 CWD = 仓库根），或让闸门接受仓库根相对路径 —— 二选一，本轮**未代劳**；⑤ **真链上的墙钟超时验收**（把本轮夹具级升级为真链级）；⑥ 沿用未结项：F7 的 capture 两文件改读描述符、F8（ecclaw 侧）、锁 permit TTL 可配化（人工验收点）、看门狗 `-AutoRespawn` 是否值得开（默认关是有意的）。

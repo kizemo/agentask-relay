@@ -3209,6 +3209,146 @@ try {
 }
 Check 'b49_a_locked_ledger_is_refused_with_a_verdict' ($run49h.Code -eq 3 -and $run49h.Text -match 'FAIL reason=ledger_unreadable') ('exit=' + $run49h.Code)
 Check 'b49_a_locked_ledger_never_crashes' ($run49h.Text -notmatch 'Get-Content' -and $run49h.Text -notmatch 'at start-relay\.ps1') ('exit=' + $run49h.Code)
+# --- case b50: the wall clock of a stuck chain, really executed --------------
+# B50 (2026-12-17): the chain wall clock of B49 was only checked as a string in
+# the source. Run for real it did kill both process trees, closed the attempt
+# and released the lock - and then lost both ledger patches, because the patch
+# path was handed to the gate relative to the working directory of the watcher.
+# The chain stayed running and the watcher span in IDLE forever. The gate now
+# gets the absolute path, a refusal carries its reason, and a block that did not
+# land is retried on every poll. This suite runs from the kit root, never from
+# the fixture repository, so the old relative path would fail here.
+function New-B50Repo([string]$Name, [string]$Sid) {
+  $d = New-Repo $Name
+  New-Item -ItemType Directory -Path (Join-Path $d 'docs\relay') -Force | Out-Null
+  foreach ($f in @('relay-lock.ps1', 'relay-ledger.ps1', 'relay-watch.ps1')) {
+    Copy-Item -LiteralPath (Join-Path $tplDir $f) -Destination (Join-Path $d ('docs\relay\' + $f)) -Force
+  }
+  $seed = [ordered]@{
+    goal = 'B50 wall clock'; plan_doc = $null; workspace_dir = $d
+    status = 'running'; auto_relay = $true; current_stage = 1; max_stages = 2
+    next_session_id = $Sid
+    stages = @(
+      [ordered]@{ id = 1; title = 's1'; status = 'in_progress'; session_id = $Sid },
+      [ordered]@{ id = 2; title = 's2'; status = 'pending' }
+    )
+    sessions = @($Sid); notes = @(); blocked_on = @()
+  }
+  [IO.File]::WriteAllText((Join-Path $d 'docs\relay.json'), ($seed | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+  return $d
+}
+function Start-B50Sleeper {
+  return (Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 900') -WindowStyle Hidden -PassThru)
+}
+function B50Age([string]$DocPath, [string]$AttemptId, [int]$Hours) {
+  $doc = Get-Content -LiteralPath $DocPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  foreach ($a in @($doc.attempts)) {
+    if ([string]$a.attempt_id -eq $AttemptId) {
+      $a | Add-Member -NotePropertyName started_at -NotePropertyValue ([DateTimeOffset]::Now.AddHours(-$Hours).ToString('o')) -Force
+    }
+  }
+  [IO.File]::WriteAllText($DocPath, ($doc | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+}
+$sid50 = [guid]::NewGuid().ToString()
+$repo50 = New-B50Repo 'repo-b50-wallclock' $sid50
+$lock50 = Join-Path $repo50 'docs\relay\relay-lock.ps1'
+$watch50 = Join-Path $repo50 'docs\relay\relay-watch.ps1'
+$docPath50 = Join-Path $repo50 'docs\relay\.spawn-inflight.json'
+$out50 = Join-Path $repo50 'docs\relay\attempt-output.txt'
+[IO.File]::WriteAllText($out50, "start`n", (New-Object Text.UTF8Encoding($false)))
+$acq50 = Run $lock50 @('-Action', 'acquire', '-SessionId', $sid50, '-Stage', '1', '-Title', 'b50 fixture')
+Check 'b50_the_fixture_takes_the_chain_lock' ($acq50.Code -eq 0) ('exit=' + $acq50.Code)
+$claim50 = Run $lock50 @('-Action', 'inflight-claim', '-Stage', '1', '-SessionId', $sid50, '-OutputFile', $out50, '-Runtime', 'claude-code')
+$att50 = Get-AttemptId43 $claim50.Text
+Check 'b50_the_fixture_claims_the_stage' ($claim50.Code -eq 0 -and $att50 -ne '') ('exit=' + $claim50.Code + ' attempt=' + $att50)
+$rt50 = Start-B50Sleeper
+$dv50 = Start-B50Sleeper
+try {
+  $rec50 = Run $lock50 @('-Action', 'inflight-record', '-AttemptId', $att50, '-ProcId', "$($rt50.Id)", '-DriverPid', "$($dv50.Id)", '-SessionId', $sid50)
+  Check 'b50_the_fixture_records_two_live_pids' ($rec50.Code -eq 0) ('exit=' + $rec50.Code)
+  B50Age $docPath50 $att50 3
+  $chk50 = Run $lock50 @('-Action', 'inflight-check', '-Stage', '1', '-SessionId', $sid50)
+  Check 'b50_the_gate_calls_the_attempt_alive' ($chk50.Code -eq 5 -and $chk50.Text -match 'SPAWN_REFUSED') ('exit=' + $chk50.Code)
+  # Control: -Once reports the wall clock and touches nothing.
+  $once50 = Run $watch50 @('-Once', '-ChainMaxSeconds', '60')
+  Check 'b50_once_reports_the_wall_clock' ($once50.Code -eq 3 -and $once50.Text -match 'reason=chain_wall_clock_exceeded') ('exit=' + $once50.Code)
+  $alive50 = ($null -ne (Get-Process -Id $rt50.Id -ErrorAction SilentlyContinue)) -and ($null -ne (Get-Process -Id $dv50.Id -ErrorAction SilentlyContinue))
+  Check 'b50_once_never_kills_a_process' $alive50 ('alive=' + $alive50)
+  Check 'b50_once_writes_nothing' ((-not (Test-Path -LiteralPath (Join-Path $repo50 'docs\relay\relay-watch.log'))) -and (-not (Test-Path -LiteralPath (Join-Path $repo50 'docs\relay\.watch-state.json')))) ''
+  # The real run: the ceiling fires, the trees are ended, the chain is blocked.
+  $run50 = Run $watch50 @('-IntervalSeconds', '1', '-GracePolls', '1', '-ChainMaxSeconds', '60')
+  Check 'b50_the_watch_run_exits_zero' ($run50.Code -eq 0) ('exit=' + $run50.Code)
+  Check 'b50_the_wall_clock_is_the_reason' ($run50.Text -match 'state=DEAD' -and $run50.Text -match 'reason=chain_wall_clock_exceeded') ''
+  Check 'b50_the_watch_kills_both_trees' ($run50.Text -match 'WATCH_KILL' -and $run50.Text -match ('runtime_pid=' + $rt50.Id) -and $run50.Text -match ('driver_pid=' + $dv50.Id)) ''
+  Check 'b50_both_processes_are_gone' (($null -eq (Get-Process -Id $rt50.Id -ErrorAction SilentlyContinue)) -and ($null -eq (Get-Process -Id $dv50.Id -ErrorAction SilentlyContinue))) ''
+  Check 'b50_the_evidence_file_gets_the_end_marker' (([IO.File]::ReadAllText($out50)) -match 'SPAWN_EXIT') ''
+  $doc50b = Get-Content -LiteralPath $docPath50 -Raw -Encoding UTF8 | ConvertFrom-Json
+  $state50 = ''
+  foreach ($a in @($doc50b.attempts)) { if ([string]$a.attempt_id -eq $att50) { $state50 = [string]$a.state } }
+  Check 'b50_the_attempt_is_closed_as_failed' ($state50 -eq 'failed') ('state=' + $state50)
+  Check 'b50_the_patch_is_never_refused_as_missing' ($run50.Text -notmatch 'patch_missing' -and $run50.Text -notmatch 'reason=dryrun_failed') ''
+  $commit50 = ([regex]::Matches($run50.Text, 'WATCH_PATCH_COMMITED')).Count
+  Check 'b50_both_patches_are_committed' ($commit50 -eq 2) ('count=' + $commit50)
+  $led50 = Get-Content -LiteralPath (Join-Path $repo50 'docs\relay.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  Check 'b50_the_chain_is_written_as_blocked' ([string]$led50.status -eq 'blocked' -and @($led50.blocked_on).Count -eq 1 -and [string]$led50.next_session_id -eq '') ('status=' + $led50.status)
+  Check 'b50_the_note_reaches_the_ledger' (@($led50.notes).Count -eq 1) ('notes=' + @($led50.notes).Count)
+  $st50 = Run $lock50 @('-Action', 'status')
+  Check 'b50_the_chain_lock_is_released' ($st50.Text -match 'LOCK_FREE') ('exit=' + $st50.Code)
+  Check 'b50_the_watcher_stops_on_the_terminal_ledger' ($run50.Text -match 'WATCH_STOP reason=ledger_terminal') ''
+  Check 'b50_the_watch_lock_is_cleaned_up' (-not (Test-Path -LiteralPath (Join-Path $repo50 'docs\relay\.relay-watch.lock'))) ''
+} finally {
+  foreach ($p in @($rt50, $dv50)) {
+    try { if ($null -ne (Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch { }
+  }
+}
+# Scene B: the ledger gate is taken away while the watcher runs, so the first
+# block can not land. The watcher has to retry it on a later poll instead of
+# spinning in IDLE forever.
+$sid50r = [guid]::NewGuid().ToString()
+$repo50r = New-B50Repo 'repo-b50-retry' $sid50r
+$lock50r = Join-Path $repo50r 'docs\relay\relay-lock.ps1'
+$watch50r = Join-Path $repo50r 'docs\relay\relay-watch.ps1'
+$ledger50r = Join-Path $repo50r 'docs\relay\relay-ledger.ps1'
+$docPath50r = Join-Path $repo50r 'docs\relay\.spawn-inflight.json'
+$out50r = Join-Path $repo50r 'docs\relay\attempt-output.txt'
+$watchOut50r = Join-Path $repo50r 'watch.out'
+$watchErr50r = Join-Path $repo50r 'watch.err'
+[IO.File]::WriteAllText($out50r, "start`n", (New-Object Text.UTF8Encoding($false)))
+$acq50r = Run $lock50r @('-Action', 'acquire', '-SessionId', $sid50r, '-Stage', '1', '-Title', 'b50 retry fixture')
+$claim50r = Run $lock50r @('-Action', 'inflight-claim', '-Stage', '1', '-SessionId', $sid50r, '-OutputFile', $out50r, '-Runtime', 'claude-code')
+$att50r = Get-AttemptId43 $claim50r.Text
+$rt50r = Start-B50Sleeper
+$dv50r = Start-B50Sleeper
+$proc50r = $null
+try {
+  $rec50r = Run $lock50r @('-Action', 'inflight-record', '-AttemptId', $att50r, '-ProcId', "$($rt50r.Id)", '-DriverPid', "$($dv50r.Id)", '-SessionId', $sid50r)
+  B50Age $docPath50r $att50r 3
+  $park50r = Join-Path $repo50r 'docs\relay\relay-ledger.ps1.parked'
+  Move-Item -LiteralPath $ledger50r -Destination $park50r -Force
+  $proc50r = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $watch50r, '-IntervalSeconds', '1', '-GracePolls', '1', '-ChainMaxSeconds', '60') -WindowStyle Hidden -PassThru -RedirectStandardOutput $watchOut50r -RedirectStandardError $watchErr50r
+  Start-Sleep -Seconds 6
+  Move-Item -LiteralPath $park50r -Destination $ledger50r -Force
+  [void]$proc50r.WaitForExit(60000)
+  $text50r = ''
+  if (Test-Path -LiteralPath $watchOut50r) { $text50r = [IO.File]::ReadAllText($watchOut50r) }
+  Check 'b50_the_block_failure_is_reported' ($text50r -match 'WATCH_BLOCK_FAILED') ''
+  Check 'b50_the_block_is_retried_on_a_later_poll' ($text50r -match 'WATCH_BLOCK_RETRY_FAILED' -or ($text50r -match 'WATCH_BLOCKED' -and $text50r -match 'detail=the chain was written as blocked on a retry')) ''
+  Check 'b50_the_retry_lands_and_the_watcher_stops' ($text50r -match 'WATCH_BLOCKED' -and $text50r -match 'WATCH_STOP reason=ledger_terminal') ''
+  $led50r = Get-Content -LiteralPath (Join-Path $repo50r 'docs\relay.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  Check 'b50_the_retried_chain_ends_blocked' ([string]$led50r.status -eq 'blocked') ('status=' + $led50r.status)
+} finally {
+  foreach ($p in @($rt50r, $dv50r)) {
+    try { if ($null -ne (Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } catch { }
+  }
+  try { if ($null -ne $proc50r -and -not $proc50r.HasExited) { Stop-Process -Id $proc50r.Id -Force -ErrorAction SilentlyContinue } } catch { }
+}
+$watchSrc50 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-watch.ps1') -Raw -Encoding UTF8
+$absPatch50 = "'-Patch', " + '$abs'
+$relPatch50 = "'-Patch', " + '$rel'
+Check 'b50_the_watch_hands_the_absolute_patch_path' ($watchSrc50.Contains($absPatch50) -and -not $watchSrc50.Contains($relPatch50)) ''
+Check 'b50_a_refusal_carries_the_gate_reason' ($watchSrc50 -match 'Get-GateDetail49' -and $watchSrc50 -match 'detail=') ''
+Check 'b50_the_block_retry_is_in_the_source' ($watchSrc50 -match 'blockRetry49' -and $watchSrc50 -match 'WATCH_BLOCK_RETRY_FAILED') ''
+Check 'b50_the_device_mirror_of_relay-watch_is_identical' ((Hash16 (Join-Path $tplDir 'relay-watch.ps1')) -eq (Hash16 (Join-Path $repoRoot 'device\relay-watch.ps1'))) ''
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +
