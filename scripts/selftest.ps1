@@ -1143,10 +1143,16 @@ foreach ($c24 in $cap24) {
   $run24 = Run (Join-Path $r24 'docs\relay\start-relay.ps1') @('-Target', 'f8', '-DryRun')
   $run24ByTag[$c24.tag] = $run24
   $fail24 = (($run24.Text -split "`n") | Where-Object { $_ -match 'FAIL reason=chain_at_stage_cap' } | Select-Object -First 1)
-  Check ('cap_hint_' + $c24.tag + '_is_refused') ($run24.Code -eq 3 -and [bool]$fail24) ('exit=' + $run24.Code + ' line=' + $fail24)
-  Check ('cap_hint_' + $c24.tag + '_reports_stage_summary') ([bool]($fail24 -match [regex]::Escape($c24.expect_summary))) ('line=' + $fail24)
-  Check ('cap_hint_' + $c24.tag + '_reports_all_done_state') ([bool]($fail24 -match ('all_done=' + $c24.expect_state))) ('line=' + $fail24)
-  Check ('cap_hint_' + $c24.tag + '_picks_its_own_hint') ($run24.Text -match ('HINT=' + $c24.expect_token)) ('expect=' + $c24.expect_token)
+  # A refusal that never reaches its verdict line is the one failure a reader of
+  # the log cannot explain from the log, so a run that did not say what the gate
+  # owes carries the lines it did say into the detail of every check below.
+  $said24 = (($run24.Text -replace "`r", '') -replace "`n", ' | ').Trim()
+  $detail24 = ('exit=' + $run24.Code + ' line=' + $fail24)
+  if ($run24.Code -ne 3 -or -not $fail24) { $detail24 = $detail24 + ' said=' + $said24 }
+  Check ('cap_hint_' + $c24.tag + '_is_refused') ($run24.Code -eq 3 -and [bool]$fail24) $detail24
+  Check ('cap_hint_' + $c24.tag + '_reports_stage_summary') ([bool]($fail24 -match [regex]::Escape($c24.expect_summary))) $detail24
+  Check ('cap_hint_' + $c24.tag + '_reports_all_done_state') ([bool]($fail24 -match ('all_done=' + $c24.expect_state))) $detail24
+  Check ('cap_hint_' + $c24.tag + '_picks_its_own_hint') ($run24.Text -match ('HINT=' + $c24.expect_token)) $detail24
   $leaked24 = @($capTokens | Where-Object { $_ -ne $c24.expect_token -and ($run24.Text -match ('HINT=' + $_)) })
   Check ('cap_hint_' + $c24.tag + '_hints_are_exclusive') ($leaked24.Count -eq 0) ('leaked=' + ($leaked24 -join '|'))
 }
@@ -2549,6 +2555,20 @@ function New-InflightEvidence43([string]$Path, [int]$AgeMinutes) {
   [IO.File]::WriteAllText($Path, $body, (New-Object Text.UTF8Encoding($false)))
   if ($AgeMinutes -ne 0) { (Get-Item -LiteralPath $Path).LastWriteTime = (Get-Date).AddMinutes(-$AgeMinutes) }
 }
+# The age of an attempt is the age of the attempt itself (B46). The output file
+# of a long test batch stops moving while the batch keeps working, so the age of
+# the file says nothing about the attempt. The ledger record is rewritten as raw
+# text on purpose: a ConvertFrom-Json -> ConvertTo-Json round trip loses the
+# change.
+function Set-AttemptAge43([string]$Path, [int]$AgeMinutes) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+  $raw = [IO.File]::ReadAllText($Path)
+  $stamp = (Get-Date).AddMinutes(-$AgeMinutes).ToString('o')
+  $aged = [regex]::Replace($raw, '("started_at"\s*:\s*")[^"]*(")', '${1}' + $stamp + '${2}')
+  if ($aged -eq $raw) { return $false }
+  [IO.File]::WriteAllText($Path, $aged, (New-Object Text.UTF8Encoding($false)))
+  return $true
+}
 function Get-AttemptId43([string]$Text) {
   $m = [regex]::Match($Text, 'SPAWN_INFLIGHT_CLAIMED attempt=(\S+)')
   if ($m.Success) { return $m.Groups[1].Value }
@@ -2591,6 +2611,9 @@ $file43b = Join-Path $outDir43 ($sid43b + '.txt')
 New-InflightEvidence43 $file43b 120
 $claim43d = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '9', '-SessionId', $sid43b, '-OutputFile', $file43b, '-Runtime', 'claude-code')
 Check 'b43_the_stale_attempt_is_claimed_first' ($claim43d.Code -eq 0) ('exit=' + $claim43d.Code)
+# The attempt is old because the ATTEMPT is old, not because its output file
+# is old (B46). A file that stopped moving is weak evidence, not proof.
+Set-AttemptAge43 $inflightDoc43 300
 $stale43 = Run $lock43 @('-Action', 'inflight-check', '-Stage', '9', '-SessionId', $sid43b)
 Check 'b43_a_dead_attempt_is_not_live' ($stale43.Code -eq 3) ('exit=' + $stale43.Code)
 Check 'b43_the_dead_attempt_is_reported_as_stale' ($stale43.Text -match 'SPAWN_INFLIGHT stale') ''
@@ -2600,6 +2623,20 @@ Check 'b43_inflight_clear_is_reported' ($clear43.Text -match 'SPAWN_INFLIGHT_CLE
 $after43 = Run $lock43 @('-Action', 'inflight-check', '-Stage', '9', '-SessionId', $sid43b)
 Check 'b43_a_cleared_stage_does_not_block_anymore' ($after43.Code -eq 0) ('exit=' + $after43.Code)
 Check 'b43_a_cleared_stage_reports_none' ($after43.Text -match 'SPAWN_INFLIGHT none') ''
+# scene 2b: a quiet attempt is not a dead attempt (B46). Its output file stopped
+# moving long ago but the attempt itself is younger than the hard ceiling. This
+# is exactly what a long test batch looks like: the gate must say suspect, must
+# keep blocking a second writer, and must NOT call it stale.
+$sid43q = [guid]::NewGuid().ToString()
+$file43q = Join-Path $outDir43 ($sid43q + '.txt')
+New-InflightEvidence43 $file43q 120
+$claim43q = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '11', '-SessionId', $sid43q, '-OutputFile', $file43q, '-Runtime', 'claude-code')
+Check 'b43_the_quiet_attempt_is_claimed' ($claim43q.Code -eq 0) ('exit=' + $claim43q.Code)
+$quiet43 = Run $lock43 @('-Action', 'inflight-check', '-Stage', '11', '-SessionId', $sid43q)
+Check 'b43_a_quiet_attempt_is_not_stale' ($quiet43.Code -eq 5) ('exit=' + $quiet43.Code)
+Check 'b43_a_quiet_attempt_is_reported_as_suspect' ($quiet43.Text -match 'SPAWN_INFLIGHT suspect') ''
+$claim43q2 = Run $lock43 @('-Action', 'inflight-claim', '-Stage', '11', '-SessionId', $sid43q, '-OutputFile', $file43q, '-Runtime', 'claude-code')
+Check 'b43_a_quiet_attempt_still_blocks_a_second_claim' ($claim43q2.Code -eq 5) ('exit=' + $claim43q2.Code)
 # scene 3 (the discriminating case): the driver must refuse the second spawn of a
 # stage and must not start the runtime at all. The stub runtime writes a marker
 # file as soon as it runs, so the missing marker is the proof that the child was
@@ -2764,6 +2801,9 @@ $file44d = Join-Path $outDir44d ($sid44d + '.txt')
 New-InflightEvidence43 $file44d 120
 $claim44d = Run $lock44d @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid44d, '-OutputFile', $file44d, '-Runtime', 'claude-code')
 Check 'b44_the_dead_attempt_is_claimed' ($claim44d.Code -eq 0) ('exit=' + $claim44d.Code)
+# The dead link is dead because the ATTEMPT is old, not because its output file
+# is old (B46).
+Set-AttemptAge43 (Join-Path $repo44d 'docs\relay\.spawn-inflight.json') 300
 $doc44d = Run $led44d @('-Action', 'doctor')
 Check 'b44_a_dead_link_is_dangling' ($doc44d.Code -eq 3) ('exit=' + $doc44d.Code)
 Check 'b44_the_dead_link_is_named' ($doc44d.Text -match 'DANGLING stage=3 reason=stage_session_dead') ('line=' + (($doc44d.Text -split "`n") | Where-Object { $_ -match 'stage_session_dead' } | Select-Object -First 1))
@@ -2780,6 +2820,24 @@ Check 'b44_the_live_attempt_is_claimed' ($claim44l.Code -eq 0) ('exit=' + $claim
 $doc44l = Run (Join-Path $repo44l 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor')
 Check 'b44_a_live_link_is_not_dangling' ($doc44l.Code -eq 0) ('exit=' + $doc44l.Code)
 Check 'b44_a_live_link_is_not_named_dead' ($doc44l.Text -notmatch 'stage_session_dead') ''
+# The control for the quiet case: a chain whose attempt is quiet but young is
+# SUSPECT, not DEAD. The watchdog must not close a live long running batch out.
+$repo44q = New-B44Repo 'repo-b44-quietlink' @{ status = 'running'; next_session_id = 'sess-b44-quiet'; current_stage = 3; max_stages = 5; stages = $stages44 } $true
+$lock44q = Join-Path $repo44q 'docs\relay\relay-lock.ps1'
+$outDir44q = Join-Path $repo44q 'docs\relay\relay-spawn-output'
+New-Item -ItemType Directory -Path $outDir44q -Force | Out-Null
+$sid44q = [guid]::NewGuid().ToString()
+$file44q = Join-Path $outDir44q ($sid44q + '.txt')
+New-InflightEvidence43 $file44q 120
+$claim44q = Run $lock44q @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid44q, '-OutputFile', $file44q, '-Runtime', 'claude-code')
+Check 'b44_the_quiet_attempt_is_claimed' ($claim44q.Code -eq 0) ('exit=' + $claim44q.Code)
+$doc44q = Run (Join-Path $repo44q 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor')
+Check 'b44_a_quiet_link_is_not_dangling' ($doc44q.Code -eq 0) ('exit=' + $doc44q.Code)
+Check 'b44_a_quiet_link_is_not_named_dead' ($doc44q.Text -notmatch 'stage_session_dead') ''
+$watch44q = Join-Path $repo44q 'docs\relay\relay-watch.ps1'
+$w44q = Run $watch44q @('-Once', '-GracePolls', '1')
+Check 'b44_the_watchdog_calls_a_quiet_link_suspect' ($w44q.Text -match 'WATCH state=SUSPECT') ('line=' + (($w44q.Text -split "`n") | Where-Object { $_ -match 'WATCH state=' } | Select-Object -First 1))
+Check 'b44_the_watchdog_does_not_kill_a_quiet_link' ($w44q.Code -eq 0) ('exit=' + $w44q.Code)
 # F1: the watchdog itself. -Once reports one state and writes nothing.
 $watch44d = Join-Path $repo44d 'docs\relay\relay-watch.ps1'
 $w44d = Run $watch44d @('-Once', '-GracePolls', '1')
@@ -2808,6 +2866,349 @@ Check 'b44_the_protocol_has_the_model_id_source' ($proto44 -match 'MODEL ID SING
 Check 'b44_the_protocol_has_the_last_stage_recipe' ($proto44 -match '### 10\.9') ''
 Check 'b44_the_protocol_carries_the_new_ttl' ($proto44 -match '5400') ''
 Check 'b44_the_protocol_names_the_model_descriptor' ($proto44 -match 'relay-runtime\.json') ''
+# --- B45: F4 upstream - one stage, two session ids ------------------------------
+# A link that was killed (429, a crash) left stages[N].session_id naming the dead
+# attempt while next_session_id already named the live one. The ledger then held
+# two identities for one stage, and the session trail registered the dead one as
+# the session that ran the stage, so the live session never entered the trail at
+# all. The gate now offers exactly one repair - the patch key stage_session_id -
+# and the doctor reports the split on its own instead of waiting for a human to
+# compare two ids by eye.
+# Every fix below has a control that must stay red: the same shape without the
+# repair must still be reported, and the same ledger after the repair must be
+# clean.
+function New-B45Repo([string]$Name, [hashtable]$Over) {
+  $d = New-Repo $Name
+  New-Item -ItemType Directory -Path (Join-Path $d 'docs\relay') -Force | Out-Null
+  Copy-Item -LiteralPath (Join-Path $tplDir 'relay-ledger.ps1') -Destination (Join-Path $d 'docs\relay\relay-ledger.ps1') -Force
+  $seed = [ordered]@{
+    goal = 'B45 session identity'; plan_doc = $null; workspace_dir = $d
+    status = 'running'; auto_relay = $true; current_stage = 2; max_stages = 3
+    next_session_id = $null; stages = @(); sessions = @(); notes = @(); blocked_on = @()
+  }
+  foreach ($k in $Over.Keys) { $seed[$k] = $Over[$k] }
+  [IO.File]::WriteAllText((Join-Path $d 'docs\relay.json'), ($seed | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+  return $d
+}
+function B45Stages([string]$S2, [string]$S1, [string]$S2Status) {
+  return @(
+    [ordered]@{ id = 1; title = 's1'; status = 'done'; session_id = $S1 },
+    [ordered]@{ id = 2; title = 's2'; status = $S2Status; session_id = $S2 },
+    [ordered]@{ id = 3; title = 's3'; status = 'pending' }
+  )
+}
+function B45Sha([string]$Gate, [string]$Ledger) {
+  $s = Run $Gate @('-Action', 'status', '-LedgerPath', $Ledger)
+  $line = (($s.Text -split "`n") | Where-Object { $_ -match 'LEDGER_STATE' } | Select-Object -First 1)
+  if ([string]::IsNullOrWhiteSpace($line)) { return '' }
+  return (($line -split 'sha256=')[1] -split ' ')[0]
+}
+function B45Commit([string]$Gate, [string]$Ledger, [string]$PatchText, [string]$Tag) {
+  $sha = B45Sha $Gate $Ledger
+  $pp = Join-Path (Split-Path -Parent $Ledger) ('relay\' + $Tag + '.json')
+  [IO.File]::WriteAllText($pp, $PatchText, (New-Object Text.UTF8Encoding($false)))
+  return (Run $Gate @('-Action', 'commit', '-LedgerPath', $Ledger, '-Patch', $pp, '-ExpectSha256', $sha))
+}
+$b45dead = 'bbbbbbbb-1111-2222-3333-444444444444'
+$b45live = 'dddddddd-1111-2222-3333-444444444444'
+$b45old = 'aaaaaaaa-1111-2222-3333-444444444444'
+# F4-1: the doctor reports the split on its own, before anybody repairs it.
+$repo45 = New-B45Repo 'repo-b45-split' @{
+  stages = (B45Stages $b45dead $b45old 'in_progress')
+  sessions = @($b45old, $b45dead)
+  next_session_id = $b45live
+}
+$gate45 = Join-Path $repo45 'docs\relay\relay-ledger.ps1'
+$led45 = Join-Path $repo45 'docs\relay.json'
+$doc45 = Run $gate45 @('-Action', 'doctor', '-LedgerPath', $led45)
+Check 'b45_the_doctor_reports_the_split' ($doc45.Code -eq 3 -and $doc45.Text -match 'reason=stage_session_mismatch') ('exit=' + $doc45.Code + ' line=' + (($doc45.Text -split "`n") | Where-Object { $_ -match 'stage_session_mismatch' } | Select-Object -First 1))
+Check 'b45_the_doctor_names_both_ids' ($doc45.Text -match ('session_id=' + $b45dead) -and $doc45.Text -match ('next_session_id=' + $b45live)) ''
+# the control: the same ledger with the stage bound to the live session is clean.
+$repo45c = New-B45Repo 'repo-b45-bound' @{
+  stages = (B45Stages $b45live $b45old 'in_progress')
+  sessions = @($b45old, $b45live)
+  next_session_id = $b45live
+}
+$doc45c = Run (Join-Path $repo45c 'docs\relay\relay-ledger.ps1') @('-Action', 'doctor', '-LedgerPath', (Join-Path $repo45c 'docs\relay.json'))
+Check 'b45_a_bound_stage_is_not_a_split' ($doc45c.Code -eq 0 -and $doc45c.Text -match 'DOCTOR_VERDICT ok') ('exit=' + $doc45c.Code)
+# F4-2: the repair. One patch writes the live session id and the new pointer.
+$reb45 = B45Commit $gate45 $led45 ('{"stage_session_id":"' + $b45live + '","next_session_id":"' + $b45live + '"}') 'p45a'
+Check 'b45_the_rebind_is_accepted' ($reb45.Code -eq 0) ('exit=' + $reb45.Code)
+Check 'b45_the_rebind_is_echoed' ($reb45.Text -match ('LEDGER_STAGE_SESSION_REBOUND stage=2 before=' + $b45dead + ' after=' + $b45live)) (($reb45.Text -split "`n") | Where-Object { $_ -match 'REBOUND' } | Select-Object -First 1)
+Check 'b45_the_rebind_registers_the_live_session' ($reb45.Text -match ('LEDGER_SESSION_REGISTERED session=' + $b45live + ' stage=2 source=stage_session_rebind')) ''
+$after45 = Get-Content -LiteralPath $led45 -Raw -Encoding UTF8 | ConvertFrom-Json
+$st45 = @($after45.stages)[1]
+Check 'b45_the_stage_carries_the_live_session' ([string]$st45.session_id -eq $b45live) ('session_id=' + [string]$st45.session_id)
+Check 'b45_the_dead_attempt_stays_in_the_trail' ((@($after45.sessions) -contains $b45dead) -and (@($after45.sessions) -contains $b45live)) ('sessions=' + (@($after45.sessions) -join ','))
+$doc45b = Run $gate45 @('-Action', 'doctor', '-LedgerPath', $led45)
+Check 'b45_the_doctor_is_clean_after_the_rebind' ($doc45b.Code -eq 0 -and $doc45b.Text -match 'DOCTOR_VERDICT ok') ('exit=' + $doc45b.Code)
+# F4-3: the completion patch still commits, and the trail keeps the live session.
+$done45 = B45Commit $gate45 $led45 '{"stage_done":2,"bump_current_stage":true}' 'p45b'
+Check 'b45_the_completion_still_commits' ($done45.Code -eq 0) ('exit=' + $done45.Code)
+Check 'b45_the_completion_registers_the_live_session' ($done45.Text -match ('LEDGER_SESSION_ALREADY_REGISTERED session=' + $b45live)) ''
+Check 'b45_the_completion_does_not_register_the_dead_one' (-not ($done45.Text -match ('LEDGER_SESSION_REGISTERED session=' + $b45dead))) ''
+$after45b = Get-Content -LiteralPath $led45 -Raw -Encoding UTF8 | ConvertFrom-Json
+$st45b = @($after45b.stages)[1]
+Check 'b45_the_stage_is_closed' ([string]$st45b.status -eq 'done') ('status=' + [string]$st45b.status)
+# F4-4: six refusal paths, each with its own reason, all exit 2.
+$neg45 = @(
+  @{ tag = 'bad_uuid'; over = @{ stages = (B45Stages $b45dead $b45old 'in_progress'); sessions = @($b45old, $b45dead); next_session_id = $b45live }; patch = '{"stage_session_id":"not-a-uuid"}'; reason = 'stage_session_id_invalid' },
+  @{ tag = 'not_running'; over = @{ status = 'pending'; stages = (B45Stages $b45dead $b45old 'in_progress'); sessions = @($b45old, $b45dead); next_session_id = $b45live }; patch = ('{"stage_session_id":"' + $b45live + '"}'); reason = 'stage_session_rebind_not_running' },
+  @{ tag = 'closed_stage'; over = @{ stages = (B45Stages $b45dead $b45old 'done'); sessions = @($b45old, $b45dead); next_session_id = $b45live }; patch = ('{"stage_session_id":"' + $b45live + '"}'); reason = 'stage_session_rebind_closed_stage' },
+  @{ tag = 'unchanged'; over = @{ stages = (B45Stages $b45dead $b45old 'in_progress'); sessions = @($b45old, $b45dead); next_session_id = $b45live }; patch = ('{"stage_session_id":"' + $b45dead + '"}'); reason = 'stage_session_id_unchanged' },
+  @{ tag = 'in_use'; over = @{ stages = (B45Stages $b45dead $b45live 'in_progress'); sessions = @($b45live, $b45dead); next_session_id = $b45live }; patch = ('{"stage_session_id":"' + $b45live + '"}'); reason = 'stage_session_id_in_use' },
+  @{ tag = 'with_stage_done'; over = @{ stages = (B45Stages $b45dead $b45old 'in_progress'); sessions = @($b45old, $b45dead); next_session_id = $b45live }; patch = ('{"stage_session_id":"' + $b45live + '","stage_done":2}'); reason = 'stage_session_id_with_stage_done' },
+  @{ tag = 'typo'; over = @{ stages = (B45Stages $b45dead $b45old 'in_progress'); sessions = @($b45old, $b45dead); next_session_id = $b45live }; patch = ('{"stage_session_ids":"' + $b45live + '"}'); reason = 'patch_unknown_key' }
+)
+foreach ($n in $neg45) {
+  $rn = New-B45Repo ('repo-b45-' + $n.tag) $n.over
+  $gn = Join-Path $rn 'docs\relay\relay-ledger.ps1'
+  $ln = Join-Path $rn 'docs\relay.json'
+  $cn = B45Commit $gn $ln $n.patch $n.tag
+  Check ('b45_the_' + $n.tag + '_refusal') ($cn.Code -eq 2 -and $cn.Text -match ('reason=' + $n.reason)) ('exit=' + $cn.Code + ' line=' + (($cn.Text -split "`n") | Where-Object { $_ -match 'LEDGER_FAIL' } | Select-Object -First 1))
+}
+# F4-5: the protocol, the skill and the prompt all name the key and the finding.
+$proto45 = Get-Content -LiteralPath (Join-Path $tplDir 'AGENT-RELAY.md') -Raw -Encoding UTF8
+$mirror45 = Get-Content -LiteralPath (Join-Path $repoRoot 'protocol\AGENT-RELAY.md') -Raw -Encoding UTF8
+Check 'b45_the_protocol_copies_are_identical' ($proto45 -ceq $mirror45) ''
+Check 'b45_the_protocol_has_the_rebind_section' ($proto45 -match '## 18\.') ''
+Check 'b45_the_protocol_names_the_finding' ($proto45 -match 'stage_session_mismatch') ''
+$keyTokens45 = @('stage_done','stage_fields','append_stage','sessions_append','notes_append','ledger_docs_append','blocked_on_append','set_status','bump_current_stage','next_session_id','stage_session_id')
+$missingKeys45 = @($keyTokens45 | Where-Object { $proto45 -notmatch [regex]::Escape($_) })
+Check 'b45_the_protocol_names_every_patch_key' ($missingKeys45.Count -eq 0) ('missing=' + ($missingKeys45 -join ','))
+$refusalTokens45 = @('stage_session_id_invalid','stage_session_rebind_not_running','stage_session_rebind_closed_stage','stage_session_id_unchanged','stage_session_id_in_use','stage_session_id_with_stage_done')
+$missingRefusal45 = @($refusalTokens45 | Where-Object { $proto45 -notmatch [regex]::Escape($_) })
+Check 'b45_the_protocol_lists_every_refusal' ($missingRefusal45.Count -eq 0) ('missing=' + ($missingRefusal45 -join ','))
+$skill45 = Get-Content -LiteralPath (Join-Path (Split-Path $tplDir -Parent) 'SKILL.md') -Raw -Encoding UTF8
+Check 'b45_the_skill_names_the_rebind_key' ($skill45 -match 'stage_session_id' -and $skill45 -match 'stage_session_mismatch') ''
+$launch45 = Get-Content -LiteralPath (Join-Path $tplDir 'start-relay.ps1') -Raw -Encoding UTF8
+Check 'b45_the_prompt_names_the_rebind_key' ($launch45 -match 'stage_session_id') ''
+$gateSrc45 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-ledger.ps1') -Raw -Encoding UTF8
+$missingGate45 = @($keyTokens45 | Where-Object { $gateSrc45 -notmatch [regex]::Escape($_) })
+Check 'b45_the_gate_names_every_patch_key' ($missingGate45.Count -eq 0) ('missing=' + ($missingGate45 -join ','))
+# --- case b49: two pids, the death proof, and the nested chain -----------------
+# B49 (2026-12-17, from the ecclaw handoff): an attempt recorded only the
+# runtime pid. A driver that was killed then left an attempt that nobody could
+# prove dead, so the next link of the chain was refused forever. Two pids
+# (runtime AND driver) turn "both processes are gone" into hard evidence, and
+# hard evidence lets the next claim take the stage over instead of waiting for
+# a human. The other half of B49 is documentation: the chain is nested, so a
+# completion criterion sampled inside the chain is a false FAIL.
+$repo49 = New-Repo 'repo-b49-pids'
+Set-Content -LiteralPath (Join-Path $repo49 'docs\plan-b49.md') -Value '# plan b49' -Encoding utf8
+$i49 = Run $installer @('-RepoRoot', $repo49, '-Target', 'b49 pids', '-PlanDoc', 'docs\plan-b49.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b49_install_exit_zero' ($i49.Code -eq 0) ('exit=' + $i49.Code)
+$spawn49 = Join-Path $repo49 'docs\relay\relay-spawn.ps1'
+$lock49 = Join-Path $repo49 'docs\relay\relay-lock.ps1'
+$inflightDoc49 = Join-Path $repo49 'docs\relay\.spawn-inflight.json'
+$outDir49 = Join-Path $repo49 'docs\relay\relay-spawn-output'
+New-Item -ItemType Directory -Path $outDir49 -Force | Out-Null
+# A pid that is provably gone. Windows pids stay far below this range, and the
+# fixture proves it instead of assuming it.
+$deadPid49 = 0
+for ($i = 0; $i -lt 50; $i++) {
+  $candidate49 = 900000 + (Get-Random -Minimum 0 -Maximum 90000)
+  if ($null -eq (Get-Process -Id $candidate49 -ErrorAction SilentlyContinue)) { $deadPid49 = $candidate49; break }
+}
+$livePid49 = $PID
+Check 'b49_the_dead_pid_fixture_is_really_gone' ($deadPid49 -gt 0 -and $null -eq (Get-Process -Id $deadPid49 -ErrorAction SilentlyContinue)) ('pid=' + $deadPid49)
+# Scene A: the driver records the child pid AND its own pid as soon as the
+# runtime starts (B49). The stub runtime answers with a turn result, so the
+# driver closes the attempt inside this link.
+$stubDir49 = Join-Path $script:root 'shim49'
+New-Item -ItemType Directory -Path $stubDir49 -Force | Out-Null
+$marker49 = Join-Path $script:root 'marker49.txt'
+$stub49 = @(
+  '@echo off',
+  'if "%1"=="--help" (',
+  '  echo --output-format json',
+  '  echo --session-id uuid',
+  '  exit /b 0',
+  ')',
+  '>"%RELAY_TEST_MARKER%" echo ran',
+  'echo {"type":"result","session_id":"RELAY_TEST_SESSION","result":"stub"}',
+  'exit /b 0'
+)
+[IO.File]::WriteAllText((Join-Path $stubDir49 'claude.cmd'), (($stub49 -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+$prompt49 = Join-Path $script:root 'relay-prompt-49.txt'
+[IO.File]::WriteAllText($prompt49, ("b49 prompt`n"), (New-Object Text.UTF8Encoding($false)))
+$sid49a = [guid]::NewGuid().ToString()
+$oldPath49 = $env:PATH
+$oldMarker49 = $env:RELAY_TEST_MARKER
+try {
+  $env:PATH = $stubDir49 + [IO.Path]::PathSeparator + $oldPath49
+  $env:RELAY_TEST_MARKER = $marker49
+  $run49 = Run $spawn49 @('-Execute', '-Stage', '1', '-SessionId', $sid49a, '-Runtime', 'claude-code', '-PromptFile', $prompt49, '-WorkspaceDir', $repo49)
+} finally {
+  $env:PATH = $oldPath49
+  $env:RELAY_TEST_MARKER = $oldMarker49
+}
+Check 'b49_the_spawn_run_succeeds' ($run49.Code -eq 0) ('exit=' + $run49.Code)
+Check 'b49_the_spawn_run_starts_the_runtime' (Test-Path -LiteralPath $marker49) ('marker=' + $marker49)
+Check 'b49_the_spawn_run_reports_the_pids' ($run49.Text -match 'SPAWN_INFLIGHT_PIDS') ''
+$doc49 = $null
+if (Test-Path -LiteralPath $inflightDoc49) { try { $doc49 = Get-Content -LiteralPath $inflightDoc49 -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $doc49 = $null } }
+$row49 = $null
+if ($null -ne $doc49 -and $null -ne $doc49.attempts) {
+  foreach ($a in @($doc49.attempts)) { if ($null -ne $a -and [string]$a.session_id -eq $sid49a) { $row49 = $a } }
+}
+$rowCount49 = 0
+if ($null -ne $doc49 -and $null -ne $doc49.attempts) { $rowCount49 = @($doc49.attempts).Count }
+Check 'b49_the_attempt_row_is_in_the_ledger' ($null -ne $row49) ('attempts=' + $rowCount49)
+$rowPid49 = 0
+$rowDriver49 = 0
+if ($null -ne $row49) {
+  [void][int]::TryParse([string]$row49.pid, [ref]$rowPid49)
+  [void][int]::TryParse([string]$row49.driver_pid, [ref]$rowDriver49)
+}
+Check 'b49_the_runtime_pid_is_in_the_attempt' ($rowPid49 -gt 0) ('pid=' + $rowPid49)
+Check 'b49_the_driver_pid_is_in_the_attempt' ($rowDriver49 -gt 0) ('driver_pid=' + $rowDriver49)
+# Scene B: an attempt written by an older kit has no driver_pid property at all.
+# Writing the property must not fail (B49).
+$docOld49 = $null
+if (Test-Path -LiteralPath $inflightDoc49) { try { $docOld49 = Get-Content -LiteralPath $inflightDoc49 -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $docOld49 = $null } }
+$oldRow49 = $null
+if ($null -ne $docOld49 -and $null -ne $docOld49.attempts) {
+  foreach ($a in @($docOld49.attempts)) { if ($null -ne $a -and [string]$a.session_id -eq $sid49a) { $oldRow49 = $a } }
+}
+$had49 = $false
+$gone49 = $false
+$attId49a = ''
+if ($null -ne $oldRow49) {
+  $attId49a = [string]$oldRow49.attempt_id
+  $had49 = ($null -ne $oldRow49.PSObject.Properties['driver_pid'])
+  $oldRow49.PSObject.Properties.Remove('driver_pid')
+  $gone49 = ($null -eq $oldRow49.PSObject.Properties['driver_pid'])
+}
+Check 'b49_the_old_record_has_no_driver_pid' ($had49 -and $gone49) ('attempt=' + $attId49a)
+if ($null -ne $docOld49) {
+  [IO.File]::WriteAllText($inflightDoc49, ($docOld49 | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+}
+$rec49a = Run $lock49 @('-Action', 'inflight-record', '-AttemptId', $attId49a, '-ProcId', '4242', '-DriverPid', '4243', '-SessionId', $sid49a)
+Check 'b49_an_old_record_accepts_the_driver_pid' ($rec49a.Code -eq 0) ('exit=' + $rec49a.Code)
+$rawAfter49 = ''
+if (Test-Path -LiteralPath $inflightDoc49) { $rawAfter49 = [IO.File]::ReadAllText($inflightDoc49) }
+Check 'b49_the_old_record_now_carries_the_driver_pid' ($rawAfter49 -match '"driver_pid"\s*:\s*4243') ''
+# Scene C: both recorded processes are gone. That is hard evidence, and it must
+# beat the fresh output file: a driver killed a minute ago still has a fresh
+# file, so the age rule alone would call the attempt alive.
+$sid49c = [guid]::NewGuid().ToString()
+$file49c = Join-Path $outDir49 ($sid49c + '.txt')
+New-InflightEvidence43 $file49c 0
+$claim49c = Run $lock49 @('-Action', 'inflight-claim', '-Stage', '2', '-SessionId', $sid49c, '-OutputFile', $file49c, '-Runtime', 'claude-code')
+Check 'b49_the_dead_fixture_is_claimed' ($claim49c.Code -eq 0) ('exit=' + $claim49c.Code)
+$attId49c = Get-AttemptId43 $claim49c.Text
+$rec49c = Run $lock49 @('-Action', 'inflight-record', '-AttemptId', $attId49c, '-ProcId', "$deadPid49", '-DriverPid', "$deadPid49", '-SessionId', $sid49c)
+Check 'b49_the_dead_fixture_records_both_pids' ($rec49c.Code -eq 0 -and $rec49c.Text -match ('pid=' + $deadPid49) -and $rec49c.Text -match ('driver_pid=' + $deadPid49)) ('exit=' + $rec49c.Code)
+$check49c = Run $lock49 @('-Action', 'inflight-check', '-Stage', '2', '-SessionId', $sid49c)
+Check 'b49_both_pids_gone_is_reported_as_stale' ($check49c.Code -eq 3) ('exit=' + $check49c.Code)
+Check 'b49_both_pids_gone_names_the_proof' ($check49c.Text -match 'SPAWN_INFLIGHT stale' -and $check49c.Text -match 'reason=runtime_and_driver_processes_gone') ''
+Check 'b49_the_death_proof_beats_the_fresh_output_file' ($check49c.Text -notmatch 'SPAWN_REFUSED') ''
+# Scene D: one recorded process is still there. That is not a death proof, so
+# the attempt must not be called dead (B49).
+$sid49d = [guid]::NewGuid().ToString()
+$file49d = Join-Path $outDir49 ($sid49d + '.txt')
+New-InflightEvidence43 $file49d 0
+$claim49d = Run $lock49 @('-Action', 'inflight-claim', '-Stage', '3', '-SessionId', $sid49d, '-OutputFile', $file49d, '-Runtime', 'claude-code')
+$attId49d = Get-AttemptId43 $claim49d.Text
+$rec49d = Run $lock49 @('-Action', 'inflight-record', '-AttemptId', $attId49d, '-ProcId', "$livePid49", '-DriverPid', "$deadPid49", '-SessionId', $sid49d)
+Check 'b49_the_half_dead_fixture_is_recorded' ($rec49d.Code -eq 0) ('exit=' + $rec49d.Code)
+$check49d = Run $lock49 @('-Action', 'inflight-check', '-Stage', '3', '-SessionId', $sid49d)
+Check 'b49_one_live_pid_is_not_a_death_proof' ($check49d.Text -notmatch 'runtime_and_driver_processes_gone') ''
+Check 'b49_one_live_pid_keeps_blocking' ($check49d.Code -eq 5) ('exit=' + $check49d.Code)
+$sid49e = [guid]::NewGuid().ToString()
+$file49e = Join-Path $outDir49 ($sid49e + '.txt')
+New-InflightEvidence43 $file49e 0
+$claim49e = Run $lock49 @('-Action', 'inflight-claim', '-Stage', '4', '-SessionId', $sid49e, '-OutputFile', $file49e, '-Runtime', 'claude-code')
+$attId49e = Get-AttemptId43 $claim49e.Text
+$rec49e = Run $lock49 @('-Action', 'inflight-record', '-AttemptId', $attId49e, '-ProcId', "$deadPid49", '-DriverPid', "$livePid49", '-SessionId', $sid49e)
+Check 'b49_the_other_half_dead_fixture_is_recorded' ($rec49e.Code -eq 0) ('exit=' + $rec49e.Code)
+$check49e = Run $lock49 @('-Action', 'inflight-check', '-Stage', '4', '-SessionId', $sid49e)
+Check 'b49_a_live_driver_is_not_a_death_proof' ($check49e.Text -notmatch 'runtime_and_driver_processes_gone' -and $check49e.Code -eq 5) ('exit=' + $check49e.Code)
+# Scene E: the same dead attempt, but this time a claim comes in. The claim
+# takes the stage over on its own (B49): the old attempt is cleared with an
+# end marker of its own, a new attempt is created, and the claim exits 0.
+$sid49f = [guid]::NewGuid().ToString()
+$file49f = Join-Path $outDir49 ($sid49f + '.txt')
+$claim49f = Run $lock49 @('-Action', 'inflight-claim', '-Stage', '2', '-SessionId', $sid49f, '-OutputFile', $file49f, '-Runtime', 'claude-code')
+Check 'b49_the_claim_over_a_dead_attempt_exits_zero' ($claim49f.Code -eq 0) ('exit=' + $claim49f.Code)
+Check 'b49_the_claim_prints_the_auto_clear' ($claim49f.Text -match 'SPAWN_INFLIGHT_AUTO_CLEARED') ''
+Check 'b49_the_auto_clear_names_the_proof' ($claim49f.Text -match 'reason=runtime_and_driver_processes_gone') ''
+$newAtt49 = Get-AttemptId43 $claim49f.Text
+Check 'b49_the_claim_creates_a_new_attempt' ($newAtt49 -ne '' -and $newAtt49 -ne $attId49c) ('old=' + $attId49c + ' new=' + $newAtt49)
+$doc49b = $null
+if (Test-Path -LiteralPath $inflightDoc49) { try { $doc49b = Get-Content -LiteralPath $inflightDoc49 -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $doc49b = $null } }
+$old49 = $null
+if ($null -ne $doc49b -and $null -ne $doc49b.attempts) {
+  foreach ($a in @($doc49b.attempts)) { if ($null -ne $a -and [string]$a.attempt_id -eq $attId49c) { $old49 = $a } }
+}
+$oldState49 = ''
+$oldEnded49 = ''
+if ($null -ne $old49) { $oldState49 = [string]$old49.state; $oldEnded49 = [string]$old49.ended_by }
+Check 'b49_the_old_attempt_is_cleared' ($oldState49 -eq 'cleared') ('state=' + $oldState49)
+Check 'b49_the_old_attempt_names_the_auto_clear' ($oldEnded49 -eq 'gate:auto-clear:runtime_and_driver_processes_gone') ('ended_by=' + $oldEnded49)
+# Scene F: weak evidence stays weak. A quiet attempt is still suspect, and
+# suspect still blocks (B49).
+$sid49g = [guid]::NewGuid().ToString()
+$file49g = Join-Path $outDir49 ($sid49g + '.txt')
+New-InflightEvidence43 $file49g 120
+$claim49g = Run $lock49 @('-Action', 'inflight-claim', '-Stage', '5', '-SessionId', $sid49g, '-OutputFile', $file49g, '-Runtime', 'claude-code')
+Check 'b49_the_quiet_fixture_is_claimed' ($claim49g.Code -eq 0) ('exit=' + $claim49g.Code)
+$check49g = Run $lock49 @('-Action', 'inflight-check', '-Stage', '5', '-SessionId', $sid49g)
+Check 'b49_a_quiet_attempt_is_suspect' ($check49g.Code -eq 5 -and $check49g.Text -match 'SPAWN_INFLIGHT suspect') ('exit=' + $check49g.Code)
+$claim49g2 = Run $lock49 @('-Action', 'inflight-claim', '-Stage', '5', '-SessionId', $sid49g, '-OutputFile', $file49g, '-Runtime', 'claude-code')
+Check 'b49_a_quiet_attempt_still_blocks_a_second_claim' ($claim49g2.Code -eq 5) ('exit=' + $claim49g2.Code)
+Check 'b49_a_quiet_attempt_is_never_auto_cleared' ($claim49g2.Text -notmatch 'SPAWN_INFLIGHT_AUTO_CLEARED') ''
+# Scene G: the documents, the sources and the device mirrors say the same thing.
+$proto49 = Get-Content -LiteralPath (Join-Path $tplDir 'AGENT-RELAY.md') -Raw -Encoding UTF8
+$mirror49 = Get-Content -LiteralPath (Join-Path $repoRoot 'protocol\AGENT-RELAY.md') -Raw -Encoding UTF8
+Check 'b49_the_protocol_copies_are_identical' ($proto49 -ceq $mirror49) ''
+$docTokens49 = @('runtime_and_driver_processes_gone','SPAWN_INFLIGHT_AUTO_CLEARED','gate:auto-clear:','driver_pid','chain_wall_clock_exceeded','ChainMaxSeconds','15.7')
+$missing49 = @($docTokens49 | Where-Object { $proto49 -notmatch [regex]::Escape($_) })
+Check 'b49_the_protocol_names_every_new_fact' ($missing49.Count -eq 0) ('missing=' + ($missing49 -join ','))
+$skill49 = Get-Content -LiteralPath (Join-Path (Split-Path $tplDir -Parent) 'SKILL.md') -Raw -Encoding UTF8
+$missingSkill49 = @($docTokens49 | Where-Object { $skill49 -notmatch [regex]::Escape($_) })
+Check 'b49_the_skill_names_every_new_fact' ($missingSkill49.Count -eq 0) ('missing=' + ($missingSkill49 -join ','))
+$lockSrc49 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-lock.ps1') -Raw -Encoding UTF8
+Check 'b49_the_lock_prints_the_death_proof' ($lockSrc49 -match 'runtime_and_driver_processes_gone' -and $lockSrc49 -match 'SPAWN_INFLIGHT_AUTO_CLEARED') ''
+Check 'b49_the_lock_never_prints_a_live_verdict' ($lockSrc49 -notmatch 'SPAWN_INFLIGHT live') ''
+$watchSrc49 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-watch.ps1') -Raw -Encoding UTF8
+Check 'b49_the_watch_has_the_wall_clock' ($watchSrc49 -match 'chain_wall_clock_exceeded' -and $watchSrc49 -match 'ChainMaxSeconds') ''
+$spawnSrc49 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-spawn.ps1') -Raw -Encoding UTF8
+Check 'b49_the_spawn_records_the_pids' ($spawnSrc49 -match 'SPAWN_INFLIGHT_PIDS' -and $spawnSrc49 -match 'DriverPid') ''
+Check 'b49_the_spawn_reports_the_turn_signal' ($spawnSrc49 -match 'turn_signal=') ''
+foreach ($m49 in @('relay-lock.ps1','relay-spawn.ps1','relay-watch.ps1')) {
+  $tplHash49 = Hash16 (Join-Path $tplDir $m49)
+  $devHash49 = Hash16 (Join-Path $repoRoot ('device\' + $m49))
+  Check ('b49_the_device_mirror_of_' + $m49 + '_is_identical') ($tplHash49 -eq $devHash49) ('template=' + $tplHash49 + ' device=' + $devHash49)
+}
+# Scene H: a ledger the peer still holds is a verdict line, not a crash.
+# The launcher read docs\relay.json without a guard, so a file the writer still
+# holds ended the run with exit 1 and a stack trace - a code outside the
+# published contract {0,2,3,4} - and the gate never said anything about the
+# chain it refused. The read is retried, and a ledger that stays locked is
+# refused with a verdict line.
+$r49h = New-Repo 'repo-locked-ledger'
+New-Item -ItemType Directory -Path (Join-Path $r49h 'docs\relay') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $r49h 'docs\plans') -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $tplDir 'start-relay.ps1') -Destination (Join-Path $r49h 'docs\relay\start-relay.ps1') -Force
+Copy-Item -LiteralPath (Join-Path $tplDir 'relay-lock.ps1') -Destination (Join-Path $r49h 'docs\relay\relay-lock.ps1') -Force
+Copy-Item -LiteralPath (Join-Path $tplDir 'relay-ledger.ps1') -Destination (Join-Path $r49h 'docs\relay\relay-ledger.ps1') -Force
+[IO.File]::WriteAllText((Join-Path $r49h 'docs\plans\f8.md'), ('# plan' + "`n`n" + '1. first stage' + "`n"), (New-Object Text.UTF8Encoding($false)))
+$led49h = [ordered]@{
+  goal = 'locked ledger'; plan_doc = 'docs\plans\f8.md'; workspace_dir = $r49h
+  status = 'running'; auto_relay = $true; current_stage = 1; max_stages = 2
+  next_session_id = $null; stages = @(); sessions = @(); notes = @(); blocked_on = @()
+}
+[IO.File]::WriteAllText((Join-Path $r49h 'docs\relay.json'), ($led49h | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+$lock49h = [IO.File]::Open((Join-Path $r49h 'docs\relay.json'), [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try {
+  $run49h = Run (Join-Path $r49h 'docs\relay\start-relay.ps1') @('-Target', 'f8', '-DryRun')
+} finally {
+  $lock49h.Close()
+}
+Check 'b49_a_locked_ledger_is_refused_with_a_verdict' ($run49h.Code -eq 3 -and $run49h.Text -match 'FAIL reason=ledger_unreadable') ('exit=' + $run49h.Code)
+Check 'b49_a_locked_ledger_never_crashes' ($run49h.Text -notmatch 'Get-Content' -and $run49h.Text -notmatch 'at start-relay\.ps1') ('exit=' + $run49h.Code)
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +

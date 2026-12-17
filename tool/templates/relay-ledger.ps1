@@ -116,7 +116,8 @@ $protectedArrays = @('stages', 'sessions', 'notes', 'ledger_docs', 'blocked_on',
 $scalarAllowlist = @('status', 'current_stage', 'next_session_id', 'updated_at')
 $gateOwnedKeys = @($scalarAllowlist + $protectedArrays)   # the gate may create these itself
 $patchKeys = @('stage_done', 'stage_fields', 'append_stage', 'sessions_append', 'notes_append',
-  'ledger_docs_append', 'blocked_on_append', 'set_status', 'bump_current_stage', 'next_session_id')
+  'ledger_docs_append', 'blocked_on_append', 'set_status', 'bump_current_stage', 'next_session_id',
+  'stage_session_id')
 
 function Ser($value) {
   if ($null -eq $value) { return '<null>' }
@@ -449,6 +450,37 @@ if ($Action -eq 'doctor') {
     }
   }
 
+  # --- the split session identity rule (B45-F4) ---------------------------------
+  # A stage interrupted by a dead attempt keeps the session id of that attempt,
+  # while the chain carries on under a new session id. The ledger cannot tell a
+  # dead session from a live one - that lives in the host session store - but it
+  # can tell that the stage and the chain point at two different sessions, and
+  # that is the shape worth reporting. The rebind key repairs it.
+  # The rule stays narrow on purpose: a running chain, the stage the chain is
+  # on, a stage that carries a session id at all, and a chain that names a
+  # session of its own. A stage that is not bound to a session yet, or a chain
+  # whose pointer was cleared on purpose, is not a split.
+  if ($statusText -eq 'running' -and $curOk -and $stageList.Count -gt 0 -and
+      -not [string]::IsNullOrWhiteSpace($nextText)) {
+    $curStageEntry = $null
+    foreach ($s in $stageList) {
+      $k = ([string]$s.id).Trim()
+      if ($k -eq '') { $k = ([string]$s.stage).Trim() }
+      if ($k -eq [string]$curNum) { $curStageEntry = $s; break }
+    }
+    if ($null -ne $curStageEntry) {
+      $curStageStatus = ([string]$curStageEntry.status).Trim().ToLowerInvariant()
+      $curStageSid = ([string]$curStageEntry.session_id).Trim()
+      $liveSid = $nextText.Trim()
+      if ($curStageStatus -ne 'done' -and $curStageSid -ne '' -and
+          -not $curStageSid.Equals($liveSid, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $findings++
+        Say ("DANGLING stage=" + $curNum + " session_id=" + $curStageSid +
+          " next_session_id=" + $liveSid + " reason=stage_session_mismatch")
+      }
+    }
+  }
+
   if ($findings -eq 0) {
     Say 'DOCTOR_VERDICT ok findings=0'
     exit 0
@@ -678,6 +710,102 @@ try {
     }
   }
 
+  # --- stage_session_id: rebind the running stage to the session that runs it ----
+  # B45-F4: a stage interrupted by a dead attempt keeps that attempt's session
+  # id, while the chain carries on under a new one. The ledger then names two
+  # identities for one stage, and the session trail below would register the
+  # dead one as the session that ran the stage. Rebinding is the only repair:
+  # stage_fields is forbidden from touching the identity of a stage, and a
+  # stage that is not done cannot be closed and reopened.
+  $rebindIndex = -1
+  if ((Keys $p) -contains 'stage_session_id') {
+    if ($null -ne $p.stage_done) {
+      Fail 'stage_session_id_with_stage_done' 'hint=rebind_the_running_stage_and_close_it_in_two_separate_patches' 2
+    }
+    $newSid = ([string]$p.stage_session_id).Trim()
+    $sidGuid = [guid]::Empty
+    if ($newSid -eq '' -or -not [guid]::TryParse($newSid, [ref]$sidGuid)) {
+      Fail 'stage_session_id_invalid' ("value=" + $newSid + " hint=stage_session_id_must_be_a_uuid") 2
+    }
+    # A stopped chain has no live session to bind, and a chain that is being
+    # stopped in this very patch must not be rebound either.
+    $rebindStatus = ([string]$old.status).Trim().ToLowerInvariant()
+    if ($null -ne $p.set_status) { $rebindStatus = ([string]$p.set_status).Trim().ToLowerInvariant() }
+    if ($rebindStatus -ne 'running') {
+      Fail 'stage_session_rebind_not_running' ("status=" + $rebindStatus + " hint=only_a_running_chain_can_rebind_a_stage_session") 2
+    }
+    # The target is the stage the chain is on. The patch carries no stage
+    # number at all, so the key can never rewrite the history of another stage.
+    $rebindNum = 0
+    if (-not [int]::TryParse(([string]$old.current_stage).Trim(), [ref]$rebindNum)) {
+      Fail 'stage_not_found' ("current_stage=" + [string]$old.current_stage + " hint=stage_session_id_rebinds_the_stage_current_stage_names") 2
+    }
+    $rebindRef = @($new.stages)
+    for ($i = 0; $i -lt $rebindRef.Count; $i++) {
+      $rid = 0
+      if (-not [int]::TryParse(([string]$rebindRef[$i].id).Trim(), [ref]$rid)) { continue }
+      if ($rid -eq $rebindNum) { $rebindIndex = $i; break }
+    }
+    if ($rebindIndex -lt 0) {
+      # A ledger written by an older kit keys its stages by stage, not by id.
+      # The same rule as stage_done applies: the id wins, and a legacy stage
+      # is only matched when exactly one candidate carries that number.
+      $legacyHit = -1
+      $legacyCount = 0
+      for ($i = 0; $i -lt $rebindRef.Count; $i++) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$rebindRef[$i].id)) { continue }
+        $legacyNum = 0
+        if (-not [int]::TryParse(([string]$rebindRef[$i].stage).Trim(), [ref]$legacyNum)) { continue }
+        if ($legacyNum -eq $rebindNum) { $legacyHit = $i; $legacyCount++ }
+      }
+      if ($legacyCount -eq 1) { $rebindIndex = $legacyHit }
+    }
+    if ($rebindIndex -lt 0) {
+      Fail 'stage_not_found' ("current_stage=" + $rebindNum + " hint=stage_session_id_rebinds_the_stage_current_stage_names") 2
+    }
+    $rebindEntry = @($new.stages)[$rebindIndex]
+    $rebindStageStatus = ([string]$rebindEntry.status).Trim().ToLowerInvariant()
+    if ($rebindStageStatus -eq 'done') {
+      Fail 'stage_session_rebind_closed_stage' ("stage=" + $rebindNum + " hint=a_closed_stage_keeps_the_session_that_ran_it") 2
+    }
+    $beforeSid = ([string]$rebindEntry.session_id).Trim()
+    if ($beforeSid.Equals($newSid, [System.StringComparison]::OrdinalIgnoreCase)) {
+      Fail 'stage_session_id_unchanged' ("stage=" + $rebindNum + " session=" + $newSid) 2
+    }
+    for ($i = 0; $i -lt $rebindRef.Count; $i++) {
+      if ($i -eq $rebindIndex) { continue }
+      $otherSid = ([string]$rebindRef[$i].session_id).Trim()
+      if ($otherSid -ne '' -and $otherSid.Equals($newSid, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Fail 'stage_session_id_in_use' ("stage=" + $rebindNum + " session=" + $newSid + " used_by_stage=" + [string]$rebindRef[$i].id) 2
+      }
+    }
+    Set-NoteProp -Target $rebindEntry -Name 'session_id' -Value $newSid
+    Say ("LEDGER_STAGE_SESSION_REBOUND stage=" + $rebindNum + " before=" + $beforeSid + " after=" + $newSid)
+    # The session that now runs the stage belongs in the trail as well.
+    # Without this the completion patch would still find the live session
+    # unknown, and the dead attempt would stay the only identity of the stage.
+    $trail = @(Get-Elements $new.sessions)
+    $trailKnown = $false
+    $trailPattern = '"' + [regex]::Escape($newSid) + '"'
+    foreach ($s in $trail) {
+      if ($s -is [string]) {
+        if (([string]$s).Trim().Equals($newSid, [System.StringComparison]::OrdinalIgnoreCase)) { $trailKnown = $true; break }
+        continue
+      }
+      $trailId = ''
+      if ($null -ne $s.session_id) { $trailId = ([string]$s.session_id).Trim() }
+      if ($trailId -eq '' -and $null -ne $s.id) { $trailId = ([string]$s.id).Trim() }
+      if ($trailId.Equals($newSid, [System.StringComparison]::OrdinalIgnoreCase)) { $trailKnown = $true; break }
+      if ([regex]::IsMatch((Ser $s), $trailPattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) { $trailKnown = $true; break }
+    }
+    if ($trailKnown) {
+      Say ("LEDGER_SESSION_ALREADY_REGISTERED session=" + $newSid)
+    } else {
+      Set-NoteProp -Target $new -Name 'sessions' -Value (@($trail + @($newSid)))
+      Say ("LEDGER_SESSION_REGISTERED session=" + $newSid + " stage=" + $rebindNum + " source=stage_session_rebind")
+    }
+  }
+
   # --- rule 5: session trail -----------------------------------------------------
   # The session trail used to be a prose request only: a link had to add
   # sessions_append by itself, and a link that forgot left sessions[] empty
@@ -876,7 +1004,7 @@ try {
     $newList = @(Get-Elements $new.$field)
     if ($newList.Count -lt $oldList.Count) { Fail 'rule_shrunk_array' ("field=" + $field + " before=" + $oldList.Count + " after=" + $newList.Count) }
     for ($i = 0; $i -lt $oldList.Count; $i++) {
-      if ($field -eq 'stages' -and $i -eq $ownedIndex) {
+      if ($field -eq 'stages' -and ($i -eq $ownedIndex -or $i -eq $rebindIndex)) {
         $oldEntry = $oldList[$i]
         $newEntry = $newList[$i]
         # @($oldEntry) enumerates the object itself (one element whose .Name is
@@ -886,6 +1014,10 @@ try {
         foreach ($prop in @($oldEntry.PSObject.Properties)) {
           if ($stageFieldNames -contains $prop.Name) { continue }
           if ($prop.Name -eq 'status') { continue }
+          # The rebind key is the one write that may change session_id, and
+          # only on the stage it was aimed at: every other key of that stage
+          # is still compared verbatim.
+          if ($i -eq $rebindIndex -and $prop.Name -eq 'session_id') { continue }
           if ((Ser $prop.Value) -ne (Ser $newEntry.($prop.Name))) {
             Fail 'rule_edited_own_stage_key' ("stage_id=" + [string]$oldEntry.id + " key=" + $prop.Name)
           }

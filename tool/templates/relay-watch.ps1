@@ -18,7 +18,8 @@
     STARTING   the current stage is already done and the next link has not
                adopted yet
     DEAD       the in-flight gate says the attempt is not alive any more
-    SUSPECT    the attempt just died, the grace polls are not over yet
+    SUSPECT    the attempt just died, the grace polls are not over yet, or it is
+               only quiet (weak evidence, not proven dead) and a human decides
     IDLE       the chain is running but no attempt of this stage was ever claimed
 
   Every poll writes one WATCH line to stdout and appends the same line to the
@@ -58,6 +59,13 @@
 param(
   [int]$IntervalSeconds = 60,
   [int]$GracePolls = 3,
+  # The wall clock of one chain (B49). A link that runs far longer than any
+  # real link is stuck, and nothing else can move such a chain: the gate only
+  # reports and the driver only waits. Six hours is far above the length of a
+  # real link (measured: 14 to 39 minutes) and above the ttl of the lock
+  # (90 minutes), so the ceiling only fires on a chain that is really stuck.
+  # 0 turns the ceiling off.
+  [int]$ChainMaxSeconds = 21600,
   [switch]$Once,
   [switch]$AutoRespawn,
   [int]$MaxRespawn = 3,
@@ -161,6 +169,44 @@ function Get-OpenAttempt {
     if ($null -eq $fallback) { $fallback = $a }
   }
   return $fallback
+}
+
+# How long the open attempt of a stage has been running, and which processes
+# belong to it (B49). The two pids are the ones the driver wrote into the
+# attempt when it started the runtime.
+function Get-AttemptAge49 {
+  param([int]$StageNo, [string]$SessionId)
+  $attempt = Get-OpenAttempt -StageNo $StageNo -SessionId $SessionId
+  if ($null -eq $attempt) { return $null }
+  $started = [DateTimeOffset]::MinValue
+  if (-not [DateTimeOffset]::TryParse([string]$attempt.started_at, [ref]$started)) { return $null }
+  $runtimePid49 = 0
+  if (-not [int]::TryParse([string]$attempt.pid, [ref]$runtimePid49)) { $runtimePid49 = 0 }
+  $driverPid49 = 0
+  if (-not [int]::TryParse([string]$attempt.driver_pid, [ref]$driverPid49)) { $driverPid49 = 0 }
+  return [pscustomobject]@{
+    AgeSeconds = ([DateTimeOffset]::Now - $started).TotalSeconds
+    Pid        = $runtimePid49
+    DriverPid  = $driverPid49
+    AttemptId  = [string]$attempt.attempt_id
+  }
+}
+
+# The process tree of a stuck attempt is ended, not only the runtime: the driver
+# waits for the runtime, so the runtime alone would not free the stage.
+function Stop-ProcessTree49 {
+  param([int]$TargetPid)
+  if ($TargetPid -le 0) { return 'no_pid' }
+  if ($TargetPid -eq $PID) { return 'refused_self' }
+  try {
+    $out = @(& taskkill.exe /PID $TargetPid /T /F 2>&1 | ForEach-Object { [string]$_ })
+    $code = $LASTEXITCODE
+    $last = ''
+    if ($out.Count -gt 0) { $last = [string]$out[$out.Count - 1] }
+    return ('exit=' + $code + ' ' + (($last -replace '\s+', ' ').Trim()))
+  } catch {
+    return 'taskkill_failed'
+  }
 }
 
 # The ledger is only ever written through its own gate: read the sha, write a
@@ -403,8 +449,18 @@ try {
       $gate = Invoke-Gate @('-Action', 'inflight-check', '-Stage', [string]$stageNo)
       $gateCode = $gate.Code
       if ($gateCode -eq 5) {
-        $state = 'RUNNING'
-        $reason = 'inflight_live'
+        if ($gate.Text -match 'SPAWN_INFLIGHT suspect') {
+          # Weak evidence only: the attempt is quiet but not proven dead. A long
+          # test batch keeps quiet while it works, so this state must never be
+          # escalated to DEAD here - that would kill a live batch. The gate
+          # itself turns the attempt into a dead one once it passes the hard
+          # ceiling of the attempt. (B46)
+          $state = 'SUSPECT'
+          $reason = 'inflight_suspect'
+        } else {
+          $state = 'RUNNING'
+          $reason = 'inflight_live'
+        }
       } elseif ($stageStatus -eq 'done') {
         $state = 'STARTING'
         $reason = 'stage_done_awaiting_next_link'
@@ -422,12 +478,27 @@ try {
         $reason = 'no_inflight_attempt'
       }
     }
+    # The wall clock of the chain (B49). A link that runs far longer than any
+    # real link is stuck. The gate calls it alive (the process is there) and
+    # the driver only waits, so nothing else can move such a chain.
+    $chainAge49 = -1
+    if ($ChainMaxSeconds -gt 0 -and ($state -eq 'RUNNING' -or $state -eq 'SUSPECT')) {
+      $info49 = Get-AttemptAge49 -StageNo $stageNo -SessionId $sessionId
+      if ($null -ne $info49) {
+        $chainAge49 = [int]$info49.AgeSeconds
+        if ($info49.AgeSeconds -gt $ChainMaxSeconds) {
+          $state = 'DEAD'
+          $reason = 'chain_wall_clock_exceeded'
+        }
+      }
+    }
     if ($state -ne 'DEAD' -and $state -ne 'SUSPECT') { $deadStreak = 0 }
 
     Write-WatchLine ('WATCH state=' + $state + ' chain_status=' + $ledgerStatus +
       ' stage=' + $stageNo + '/' + $maxStages + ' stage_state=' + $stageStatus +
       ' holder=' + $sessionId + ' gate=' + $gateCode + ' reason=' + $reason +
-      ' dead_streak=' + $deadStreak + ' respawn_count=' + $respawnCount)
+      ' dead_streak=' + $deadStreak + ' respawn_count=' + $respawnCount +
+      ' chain_age_s=' + $chainAge49 + ' chain_max_s=' + $ChainMaxSeconds)
 
     if (-not $Once) {
       try {
@@ -459,6 +530,21 @@ try {
         Write-WatchLine 'WATCH_DEAD action=report_only detail=-Once never writes, run it without -Once to close the link out'
         $exitCode = 3
         break
+      }
+      # A link that broke the wall clock is stuck, not dead: its runtime and its
+      # driver are still there and still hold the stage, so the whole tree is
+      # ended before the link is closed out. Every other dead reason means the
+      # processes are gone already and nothing has to be killed.
+      if ($reason -eq 'chain_wall_clock_exceeded') {
+        $killInfo49 = Get-AttemptAge49 -StageNo $stageNo -SessionId $sessionId
+        if ($null -ne $killInfo49) {
+          $killRuntime49 = Stop-ProcessTree49 -TargetPid ([int]$killInfo49.Pid)
+          $killDriver49 = Stop-ProcessTree49 -TargetPid ([int]$killInfo49.DriverPid)
+          Write-WatchLine ('WATCH_KILL reason=chain_wall_clock_exceeded runtime_pid=' + $killInfo49.Pid +
+            ' runtime=' + $killRuntime49 + ' driver_pid=' + $killInfo49.DriverPid + ' driver=' + $killDriver49)
+        } else {
+          Write-WatchLine 'WATCH_KILL reason=chain_wall_clock_exceeded detail=no_open_attempt_nothing_to_kill'
+        }
       }
       $attemptId = Close-DeadAttempt -StageNo $stageNo -SessionId $sessionId -Reason $reason
       $respawned = $false

@@ -15,7 +15,7 @@ description: Install the unattended relay (auto-advance) kit into any git projec
 | `<repo>\docs\relay\relay-ledger.ps1` | 台账写闸门：写锁 + CAS(`-ExpectSha256`) + 只追加不变式 + 写后回读；动作只有 `-Action status` / `-Action commit` / `-Action doctor` / `-Action migrate-hint`，`-DryRun` 可先验。`doctor` 与 `migrate-hint` **都只读**：不取锁、不写一字节；`doctor` 报台账自相矛盾处（`DANGLING …`），`migrate-hint` 报旧 schema 的迁移建议（`MIGRATE_HINT …`，只建议、不迁移）。干净 / 无建议 exit 0，有 findings / 有建议 exit 3 |
 | `<repo>\docs\relay\relay-lock.ps1` | 互斥锁：`FileMode.CreateNew` 原子创建，保证一个项目同时只有一个写会话 |
 | `<repo>\docs\relay\relay-spawn.ps1` | 起环驱动（**仅 CLI 运行时用**）：把接力 prompt 交给 `claude -p` / `codex exec` 无头子进程，取回会话 id 并转交锁；默认只干跑，加 `-Execute` 才真跑。子进程在**链仓工作目录**内启动（`--add-dir` 只放宽权限、不改 cwd），权限模式默认 `bypassPermissions`（无人值守不提问），原始输出落盘 `docs\relay\relay-spawn-output\`。**铁律**：`claude` 的所有旗标必须写在 prompt **之前**，prompt 放最后，否则整批旗标被丢弃（拿不到 JSON、`session_id` 丢失、模式回落 `default`）；配方与实测见 `references/claude-code-permissions-2026-11-25.md`；**临时夹具跑真链必须加 `-EphemeralWorkspace`**（子进程建的项目条目会被驱动挪出登记册、转写留证），机制见 `references/claude-project-registry.md`；**B43 在飞闸门**：驱动在构造/启动任何进程**之前**先领在飞台账（`relay-lock.ps1 -Action inflight-claim`），同阶段或同 session 已有活尝试 ⇒ `FAIL reason=stage_already_spawned` + `exit 3`，**一个进程都不起**（协议 §15） |
-| `<repo>\docs\relay\relay-watch.ps1` | 看门狗（**观察者，不是第六道闸门**，协议 §16）：轮询在飞台账，判「当前阶段的会话已死、而链还标着 running」（死环）。`-Once` 只判一次、只打印、**不写任何文件**；循环模式每轮写一行 `WATCH state=…` 到 stdout 与 `docs\relay\relay-watch.log`；`-AutoRespawn` **默认关**（方向是「宁可阻塞、不可双写」）。DEAD 时走收尾四步：证据文件补 `SPAWN_EXIT code=watchdog` → `relay-lock.ps1 -Action inflight-record -State failed` → 经 `relay-ledger.ps1 -Action commit`（CAS + 先 `-DryRun`）追加 `status=blocked` + 清 `next_session_id` → `relay-lock.ps1 -Action release` 释放死链的锁；**不假装还在跑**。单看门狗锁 `docs\relay\.relay-watch.lock`，第二个看门狗 exit 4 |
+| `<repo>\docs\relay\relay-watch.ps1` | 看门狗（**观察者，不是第六道闸门**，协议 §16）：轮询在飞台账，判「当前阶段的会话已死、而链还标着 running」（死环）。`-Once` 只判一次、只打印、**不写任何文件**；循环模式每轮写一行 `WATCH state=…` 到 stdout 与 `docs\relay\relay-watch.log`；`-AutoRespawn` **默认关**（方向是「宁可阻塞、不可双写」）。DEAD 时走收尾四步：证据文件补 `SPAWN_EXIT code=watchdog` → `relay-lock.ps1 -Action inflight-record -State failed` → 经 `relay-ledger.ps1 -Action commit`（CAS + 先 `-DryRun`）追加 `status=blocked` + 清 `next_session_id` → `relay-lock.ps1 -Action release` 释放死链的锁；**不假装还在跑**。单看门狗锁 `docs\relay\.relay-watch.lock`，第二个看门狗 exit 4。**链级墙钟上限 `-ChainMaxSeconds` 默认 21600（6 h，0 = 关）**：attempt 年龄超限且链还在 RUNNING/SUSPECT ⇒ 判 DEAD（`reason=chain_wall_clock_exceeded`）⇒ **先杀该 attempt 的进程树**（运行时 + 驱动）再走收尾四步；`-Once` 只报告不杀进程 |
 | `<repo>\docs\AGENT-RELAY.md` | 通用协议（自包含、仓库相对路径，可直接搬） |
 | `<repo>\docs\RELAY-SOP.md` | 操作规程 |
 | `<repo>\docs\RELAY-ADAPTATION.md` | **本项目裁决骨架**（写集 / 门禁 / 模型策略）；首次运行自动探测默认值 + 生成提问包，答案经 `-AnswersFile` 回填（见「装完之后必须做的两件事」） |
@@ -156,7 +156,28 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1
 
 起环驱动 `relay-spawn.ps1` 的退出码：`0` 建好命令（或起环成功且取到会话 id）/ `2` 参数非法、运行时不是 CLI 运行时、prompt 文件缺失或超 60000 字符 / `3` CLI 不存在、运行失败、锁转交失败、**在飞台账拒绝重复起环（B43）** / `4` 跑完了但取不到会话 id。
 
-**锁的 `-Action` 共 16 个合法值**（不是 5 个）：`acquire` / `renew` / `release` / `status` / `adopt`（链锁本体）+ `prespawn` / `verify` / `stop-mark` / `stop-clear` / `job-register` / `job-clear` / `gate-status`（**交接闸门**，B25 加的）+ `inflight-check` / `inflight-claim` / `inflight-record` / `inflight-clear`（**在飞台账**，B43 加的）。语义：`prespawn` 签发一次性 permit（nonce/owner/stage，300 s TTL）→ 新会话起来后 `verify -SessionId <新 id> -Nonce <n>` 一步完成「消费 permit + 锁归属轮转」；`stop-mark -Note <why>` / `stop-clear` 管停止哨兵 `docs\relay\.stop`；`job-register -ProcId <pid>` / `job-clear` 登记后台作业（**自报登记**，不登记的任务不会触发 `background_jobs_live`）；`gate-status` 一行回显 `GATE holder=.. stop=.. permit=.. jobs_live=N pids=.. lock=..`。B43 新增 4 个：`inflight-check` 查在飞台账（无活尝试 exit 0，有活尝试 exit 5，有已死未关闭 exit 3）；`inflight-claim` 原子领取一次起环名额（被拒 exit 5，已死未关闭 exit 3）；`inflight-record` 记 attempt 的阶段/状态/session id；`inflight-clear` 人工清掉已死未关闭的 attempt。
+**起环驱动的两条 B49 语义**：① **子进程 pid 立刻落账** —— 驱动用 `Start-Process -PassThru` 起运行时进程，一起来就把子进程 pid（`pid`）与驱动自己的 pid（`driver_pid`）写进 attempt 行，不等运行结束（这是「双 pid 皆亡 ⇒ 死证据」的原料）。② **收工判据** —— **先读运行时自带的回合完成标记**（Claude 的 `{"type":"result"}` / Codex 的 turn 结束标记），**读不到才退回等子进程退出**（退出后 3 秒静默宽限把管道里已到的字节收干净）；**不以管道 EOF 为结束条件**（EOF 会挂在「回合结束但不退进程」的运行时上，永不收工）。证据文件的搬运是**原始字节复制**，不得 `Get-Content` 再写（控制台代码页 936 会把 CJK 全变乱码）。
+
+**锁的 `-Action` 共 16 个合法值**（不是 5 个）：`acquire` / `renew` / `release` / `status` / `adopt`（链锁本体）+ `prespawn` / `verify` / `stop-mark` / `stop-clear` / `job-register` / `job-clear` / `gate-status`（**交接闸门**，B25 加的）+ `inflight-check` / `inflight-claim` / `inflight-record` / `inflight-clear`（**在飞台账**，B43 加的）。语义：`prespawn` 签发一次性 permit（nonce/owner/stage，300 s TTL）→ 新会话起来后 `verify -SessionId <新 id> -Nonce <n>` 一步完成「消费 permit + 锁归属轮转」；`stop-mark -Note <why>` / `stop-clear` 管停止哨兵 `docs\relay\.stop`；`job-register -ProcId <pid>` / `job-clear` 登记后台作业（**自报登记**，不登记的任务不会触发 `background_jobs_live`）；`gate-status` 一行回显 `GATE holder=.. stop=.. permit=.. jobs_live=N pids=.. lock=..`。B43 新增 4 个：`inflight-check` 查在飞台账（无活尝试 exit 0，有活尝试 exit 5——**含 suspect 弱证据**，有已死未关闭 exit 3）；`inflight-claim` 原子领取一次起环名额（被拒 exit 5，已死未关闭 exit 3）；`inflight-record` 记 attempt 的阶段/状态/session id；`inflight-clear` 人工清掉已死未关闭的 attempt。
+
+**在飞 attempt 的判活口径（B46 · 三态；B49 修正读法）**：判活不是布尔值，而是**三态**，但**装置从不打印字面量 `live`**（唯一例外是 `gate-status` 的 `GATE_INFLIGHT live=<n>`，那是**活 attempt 的条数**，不是某一次 attempt 的判活结论）⇒ **判读只能靠「输出串 + 退出码」**，grep `live` 搜不到判活结论：
+
+| 三态 | 含义 | 输出串 | 退出码 |
+| --- | --- | --- | --- |
+| 活 | 硬证据（进程在 / output 文件刚动过且无结束标记） | `SPAWN_REFUSED reason=stage_already_spawned …` | 5 |
+| 可疑 | 弱证据（output 文件缺失或停更，但 attempt 自身未超硬上限 `$inflightHardSeconds`，2 h，以 `started_at` 为准） | `SPAWN_INFLIGHT suspect …` | 5 |
+| 死 | 硬证据（终态 / **双 pid 皆亡** / output 文件里有 `SPAWN_EXIT` / 超硬上限） | `SPAWN_INFLIGHT stale …` | 3 |
+
+只看 output 文件年龄有两个方向的错：① 长跑批期间 output 文件**不再被写**，跑超 30 分钟的**活** attempt 会被误判（曾让 doctor 报假阳性 `stage_session_dead`）；② 刚 claim、output 文件还没建的 attempt 也会被判死 ⇒ 第二个驱动能 claim 同一阶段（双写口子）。**两套口径**：① **闸门口径**（`inflight-check` / `inflight-claim`）——活与可疑**都阻断**（活 → `SPAWN_REFUSED reason=…` exit 5；可疑 → `SPAWN_INFLIGHT suspect …` exit 5），只有死才回 `SPAWN_INFLIGHT stale` exit 3：宁可多挡一次，不开双写口子。② **看门狗口径**（`relay-watch.ps1`）——可疑只报 `WATCH state=SUSPECT`，**不升级为 DEAD**（升级会误杀活着的长跑批），死才进死链收尾。**判 stale ≠ 可以直接清**：清活着的在飞记录就是双写口子，仍需人工拿证据判断。
+
+**attempt 状态集没有 `running`**（B49 修正）：实际只写 `starting` / `finished` / `failed` / `cleared`；`starting` 覆盖整个在飞期，终态由关闭动作一次性写入，不存在 `starting→running`。
+
+**双 pid 与死证据（B49）**：attempt 行有两个 pid —— `pid`（驱动拉起的运行时进程）与 `driver_pid`（驱动自己），子进程一起来就写进去。判活顺序固定：终态 ⇒ 死；`pid` 在 ⇒ 活；`driver_pid` 在 ⇒ 活；**双 pid 皆亡 ⇒ 死（死证据 `runtime_and_driver_processes_gone`，必须在「文件年龄」规则之前判）**；output 有 `SPAWN_EXIT` ⇒ 死；output 年龄 ≤ 1800 s ⇒ 活；attempt 年龄 ≤ 7200 s ⇒ 可疑；否则死。**单缺一个 pid 不算死**（缺 pid ⇒ 拿不到死证据 ⇒ 走弱证据）。
+
+**死证据 ⇒ 自动接管（B49 · 已裁决）**：`inflight-claim` 拿到「双 pid 皆亡」这一硬证据时，把旧 attempt 置 `state=cleared` + `ended_by=gate:auto-clear:runtime_and_driver_processes_gone`，**放行新 attempt 并 exit 0**（stdout 打 `SPAWN_INFLIGHT_AUTO_CLEARED`）；旧 attempt 留在台账里当历史。可疑与「没有死证据的死」**仍须人工 `inflight-clear`**；`inflight-check` 口径不变（仍 exit 3）⇒ **查只报告，接管才动数据**。`SPAWN_INFLIGHT_CLAIMED` / `SPAWN_INFLIGHT_AUTO_CLEARED` **只打 stdout、不落盘** ⇒ 要留持久证据就看 `docs\relay\.spawn-inflight.json` 里有没有**新 attempt 行**（新 `attempt_id` + 新 `session_id` + `pid>0`）与旧行的 `state=cleared` + `ended_by=gate:auto-clear:…`。
+
+**链是嵌套的 ⇒ 收工类判据的取样基准点（B49 铁律）**：接力链不是并行流水线，而是**嵌套**的 —— 环 N 的驱动起环 N+1，环 N+1 的驱动再起环 N+2。cc-haha 这类运行时的 sidecar **在自己这一环的回合结束时不会退出**（它在等自己 spawn 出去的下一环收工）⇒ **收工从最后一环往前逐层回卷**：attempt 的闭合与 supervisor 的退出**必然发生在整链收尾之后**。
+⇒ **收工类判据（attempt 闭合 / supervisor 退出 / 下一链可 claim）必须在整链收尾之后取样；链内取样必然得到假 FAIL。** 验收链的判据表必须显式标注**取样基准点**（"以链收尾为基准" vs "以环交接为基准"）。实测：同一台机器、同一链，只差取样时点，环内取样 3 条全 FAIL，整链收尾后 3 条全 HOLD（协议 §15.7）。
 
 **锁的退出码**：`0` 成功 / `2` 锁被占（`LOCK_HELD` / `LOCK_RACE`）/ `3` 锁不存在（`LOCK_MISSING`）/ `5` 不是持有人（`LOCK_NOT_MINE`）/ `6` **参数非法**（`LOCK_BAD_ARG`、`missing_session` 这类 —— 即调用方漏了 `-SessionId`，不是怪癖）。
 
@@ -230,7 +251,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-ledger.ps
 
 # 2) 把本轮意图写成 ASCII JSON patch（放 docs\relay\ 下），只用追加式键：
 #    stage_done / stage_fields / append_stage / sessions_append / notes_append /
-#    ledger_docs_append / blocked_on_append / set_status / bump_current_stage / next_session_id
+#    ledger_docs_append / blocked_on_append / set_status / bump_current_stage / next_session_id /
+#    stage_session_id
 
 # 3) 先干跑（不落盘、不留锁）
 pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-ledger.ps1' -Action commit -ExpectSha256 '<64hex>' -Patch '<repo>\docs\relay\p.json' -DryRun
@@ -244,7 +266,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-ledger.ps
 退出码：`0` 提交或干跑通过（`doctor` 干净、`migrate-hint` 无建议也返回 `0`）/ `2` 参数与 patch 键非法（含 `commit` 未带 `-ExpectSha256`、`stage_fields` 未配 `stage_done`）/ `3` 拒绝（CAS 冲突、规则违反、台账缺文件；`doctor` 有 findings、`migrate-hint` 有建议也返回 `3`）/ `4` 锁超时 / `5` patch 不可解析。
 
 - **动作只有 `status`、`commit`、`doctor` 与 `migrate-hint`**，没有 `-Action blocked` 这类便捷动作；blocked 状态由 patch 里 `set_status` + `blocked_on_append` 表达。
-- **体检用 `doctor`（R4，只读）**：`-Action doctor` 不取锁、不建目录、不写一字节（连临时文件都不留），只把「盘上可判的自相矛盾」逐条打成 `DANGLING …`：`status` 不在 `running|pending|done|blocked`、`current_stage` 非整数、`current_stage > max_stages`、`current_stage` 在 `stages[]` 里找不到（`stages` 为空时跳过，避免启动器自举误报；stage 身份键优先取 `id`，缺失时回退老台账用的 `stage`，两者都无则逐个报 `stage_index=<i> reason=stage_id_missing` 且不计入重复）、同一 stage id 重复（只报一次，带 `count=<n>`）、`next_session_id` 非空但 `status≠running`（`dead_pointer`）、`blocked` 却没有 `blocked_on`、`done` 却还有未完成阶段。首行 `DOCTOR_STATE path=… sha256=… …`（就是它实际读到的那个），末行 `DOCTOR_VERDICT ok findings=0` 或 `DOCTOR_VERDICT dangling findings=<n>`。**它不猜**：会话是否已被归档需要问宿主，doctor 不编 `session_archived` 结论。
+- **体检用 `doctor`（R4，只读）**：`-Action doctor` 不取锁、不建目录、不写一字节（连临时文件都不留），只把「盘上可判的自相矛盾」逐条打成 `DANGLING …`：`status` 不在 `running|pending|done|blocked`、`current_stage` 非整数、`current_stage > max_stages`、`current_stage` 在 `stages[]` 里找不到（`stages` 为空时跳过，避免启动器自举误报；stage 身份键优先取 `id`，缺失时回退老台账用的 `stage`，两者都无则逐个报 `stage_index=<i> reason=stage_id_missing` 且不计入重复）、同一 stage id 重复（只报一次，带 `count=<n>`）、`next_session_id` 非空但 `status≠running`（`dead_pointer`）、**当前阶段的 `session_id` 与 `next_session_id` 不是同一个 id**（`stage_session_mismatch`，见下条）、`blocked` 却没有 `blocked_on`、`done` 却还有未完成阶段。首行 `DOCTOR_STATE path=… sha256=… …`（就是它实际读到的那个），末行 `DOCTOR_VERDICT ok findings=0` 或 `DOCTOR_VERDICT dangling findings=<n>`。**它不猜**：会话是否已被归档需要问宿主，doctor 不编 `session_archived` 结论。
   ```powershell
   pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-ledger.ps1' -Action doctor
   ```
@@ -259,6 +281,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-ledger.ps
   ```
 - **身份键与计数（B30）**：① `stage_fields` 是唯一绕过规则循环的写入通道，因此 `id` / `stage` 在 `stage_fields` 里出现即拒（exit 2 `stage_fields_rewrites_identity`）—— 改写身份键会让 `current_stage` 指向一个已不存在的阶段号；② `append_stage.id` 与 `bump_current_stage` 时的 `current_stage` 必须可解析为整数，否则 exit 2（`append_stage_id_not_an_integer` / `current_stage_not_an_integer`），不再以未捕获的转换异常退出 1；③ `sessions[]` 判重是**精确匹配**（字符串逐字比，对象先比 `session_id` 再比 `id`），子串命中不再算已登记 —— 旧逻辑把 `sess-abc` 当成 `sess-abc-long` 已登记，真跑过的那一环因此没进流水；④ 台账缺 `sessions` / `notes` 等数组时按 **0** 计（`@($null).Count` 是 1，旧实现会报 `sessions=1`）。`LEDGER_CHAIN` 与启动器 cap 行的阶段身份统一为 `id` → `stage` → `#<序号>` 三级回退，两侧逐字同形。
 - **会话流水由闸门兜底（F6）**：`stage_done` 提交时，闸门自己把本环会话 ID 登记进 `sessions[]` —— 先取 `stages[N].session_id`，没有就取台账里的 `next_session_id`（那正是当前在跑的那一环，**且只在链仍为 `running` 时回落** —— `blocked` / `done` 的链上它只是遗留值，此时回显 `LEDGER_SESSION_SKIPPED stage=… reason=chain_not_running status=…` 并且不动 `sessions[]`）；只追加、不改写、已登记过的不重复。⇒ 环忘了写 `sessions_append` 也不会留下空会话流水（B13 真链终态 `sessions=[]`，本条为此新增）；两个来源都没有时回显 `LEDGER_SESSION_SKIPPED reason=no_session_id`，**不编造**会话 ID。
+- **会话身份重绑（F4 / B45）**：环被 429 / 崩溃打断后换新 session id 重启时，`stages[N].session_id` 仍是**死掉那次**的 id，而 `next_session_id` 已是**活的那次** ⇒ 同一阶段挂两个身份，关阶段时闸门还会把**死 session** 记成「跑完这一阶段的那个」，活 session 永远进不了轨迹。修法只有一个：**一个 patch 内同时写 `next_session_id` 和 `stage_session_id`**（新键，11 个键之一）—— 目标阶段固定是 `current_stage` 指向的那一个（patch 不带阶段号 ⇒ 无法篡改历史），前置是链 `running` + 目标阶段非 `done` + 新 id 为 UUID；拒绝路径 `stage_session_id_invalid` / `stage_session_rebind_not_running` / `stage_session_rebind_closed_stage` / `stage_session_id_unchanged` / `stage_session_id_in_use` / `stage_session_id_with_stage_done` 均 `exit 2`；落库回显 `LEDGER_STAGE_SESSION_REBOUND stage=<n> before=… after=…`，活 session 同时登记进 `sessions[]`（死的那次留在轨迹里，不许抹掉）。doctor 自报分叉：`DANGLING stage=<n> session_id=… next_session_id=… reason=stage_session_mismatch` ⇒ `exit 3`。
 - `set_status: "running"` 是**人类专用**（起链时由人写入），会话侧提交一律被拒。
 - **状态机（R3）**：`set_status` 只接受 `pending` / `done` / `blocked`（其余值 `exit 2 status_not_allowed`）；`done` 要求所有 `stages[].status` 都是 `done`，否则 `exit 3 status_done_but_stages_open open_stages=…`；`blocked` 要求 `blocked_on` 非空，同一 patch 里带 `blocked_on_append` 即合法，否则 `exit 3 status_blocked_without_blocked_on`。
 - **`next_session_id` 按「键在不在」处理**：键缺省 = 不动；键存在但值为 `""` / `null` = 清空（回显 `LEDGER_NEXT_SESSION_CLEARED before=… after=(empty)`）；非空 = 写值（`LEDGER_NEXT_SESSION_SET`）。停链配方「`set_status=blocked` 且 `next_session_id` 为空」依赖这一条把旧 id 真正撤掉 —— 修前空值被静默丢弃。

@@ -407,6 +407,114 @@ function Close-Attempt([string]$AttemptState) {
   }
 }
 
+# The pids of the attempt go into the ledger as soon as the child exists (B49).
+# If the driver dies in the next minute, the gate sees two processes that are
+# both gone and can take the stage over; without the pids the attempt would
+# only look quiet, and a quiet attempt is never cleared by the gate.
+function Record-AttemptChildPid([int]$ChildPid) {
+  if ($ChildPid -le 0) { return }
+  if ($inflightAttemptId -eq '') { return }
+  if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) { return }
+  & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $lockScript `
+      -Action inflight-record -AttemptId $inflightAttemptId -ProcId $ChildPid -DriverPid $PID `
+      -SessionId $inflightSessionId | Out-Null
+  if ($LASTEXITCODE -eq 0) {
+    Say ("SPAWN_INFLIGHT_PIDS attempt=" + $inflightAttemptId + " pid=" + $ChildPid + " driver_pid=" + $PID)
+  }
+}
+
+# One command line for the child (B49). The list of arguments becomes the one
+# string that CreateProcess takes, with the quoting rules of CommandLineToArgvW:
+# an argument with a space or a quote goes into double quotes, a quote inside it
+# is escaped with a backslash, and the backslashes in front of that quote are
+# doubled.
+function Format-CommandLine49([string[]]$Arguments) {
+  $parts = @()
+  foreach ($a in $Arguments) {
+    if ($null -eq $a) { $parts += '""'; continue }
+    $s = [string]$a
+    if ($s -eq '') { $parts += '""'; continue }
+    if ($s -notmatch '[\s"]') { $parts += $s; continue }
+    $sb = [Text.StringBuilder]::new()
+    [void]$sb.Append('"')
+    $slashes = 0
+    foreach ($ch in $s.ToCharArray()) {
+      if ($ch -eq [char]'\') { $slashes++; continue }
+      if ($ch -eq [char]'"') {
+        [void]$sb.Append('\' * ($slashes * 2 + 1))
+        [void]$sb.Append('"')
+        $slashes = 0
+        continue
+      }
+      if ($slashes -gt 0) { [void]$sb.Append('\' * $slashes); $slashes = 0 }
+      [void]$sb.Append($ch)
+    }
+    if ($slashes -gt 0) { [void]$sb.Append('\' * ($slashes * 2)) }
+    [void]$sb.Append('"')
+    $parts += $sb.ToString()
+  }
+  return ($parts -join ' ')
+}
+
+# The bytes the child wrote so far are copied into the evidence file (B49).
+# The copy is a raw byte copy on purpose: the file has to stay exactly what the
+# child wrote. Reading the child through a console code page (936 on this
+# machine) and writing it back as UTF-8 turns every CJK character into
+# rubbish, and that rubbish is then read as evidence.
+function Copy-AppendedBytes49([string]$Source, [long]$Offset, [System.IO.FileStream]$Dest) {
+  if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { return $Offset }
+  try {
+    $fs = [System.IO.File]::Open($Source, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+    try {
+      $len = $fs.Length
+      if ($len -le $Offset) { return $Offset }
+      [void]$fs.Seek($Offset, [System.IO.SeekOrigin]::Begin)
+      $buf = New-Object byte[] 65536
+      while ($fs.Position -lt $len) {
+        $want = [int][Math]::Min([double]$buf.Length, [double]($len - $fs.Position))
+        $read = $fs.Read($buf, 0, $want)
+        if ($read -le 0) { break }
+        $Dest.Write($buf, 0, $read)
+      }
+      $Dest.Flush()
+      return $fs.Position
+    } finally {
+      $fs.Dispose()
+    }
+  } catch {
+    return $Offset
+  }
+}
+
+# The runtime tells the driver that its turn is over (B49). The signal is a
+# line that the runtime itself prints when the turn is done: the result object
+# of the claude CLI, or the end of a turn of the codex CLI. A runtime that
+# prints no such line leaves the driver with the old rule: the run ends when
+# the child process ends.
+function Find-TurnSignal49([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+  $text = ''
+  try {
+    $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+    try {
+      $take = [int][Math]::Min([double]65536, [double]$fs.Length)
+      if ($take -le 0) { return '' }
+      [void]$fs.Seek(-$take, [System.IO.SeekOrigin]::End)
+      $buf = New-Object byte[] $take
+      $read = $fs.Read($buf, 0, $take)
+      if ($read -le 0) { return '' }
+      $text = [Text.Encoding]::UTF8.GetString($buf, 0, $read)
+    } finally {
+      $fs.Dispose()
+    }
+  } catch {
+    return ''
+  }
+  if ($text -match '"type"\s*:\s*"result"') { return 'runtime_result_object' }
+  if ($text -match '"type"\s*:\s*"turn_complete"') { return 'runtime_turn_complete' }
+  return ''
+}
+
 # A headless link cannot answer a question, and a question nobody answers turns
 # into a multi-minute stall in the middle of a stage.
 #
@@ -679,16 +787,88 @@ try {
   $outWriter.AutoFlush = $true
   $outWriter.WriteLine('SPAWN_INFLIGHT attempt=' + $inflightAttemptId + ' stage=' + $Stage + ' sid=' + $requestedSessionId + ' runtime=' + $Runtime + ' started_at=' + (Get-Date).ToString('o'))
   $outWriter.WriteLine('SPAWN_COMMAND ' + $exe + ' ' + ($display -join ' '))
+  # The writer is closed here: from now on the evidence file is written with a
+  # raw byte copy of what the child wrote, and two writers on one file would
+  # overwrite each other.
+  $outWriter.Flush()
+  $outWriter.Close()
+  $outWriter = $null
 } catch {
   $outWriter = $null
   Say ("WARN reason=output_stream_not_opened error=" + $_.Exception.Message)
 }
+# --- the run: the child owns the end of the run (B49) ----------------------------
+# The old driver read the child through a pipe and took the end of the pipe as
+# the end of the work. A runtime that forks a worker and keeps the pipe open
+# (the cc-haha sidecar does) never ends that way: the driver waits for an EOF
+# that never comes. The driver owns the child process now, so the run ends when
+# the child ends, and the bytes the child already wrote are collected after it.
+$tmpOut49 = $inflightOutputFile + '.stdout.tmp'
+$tmpErr49 = $inflightOutputFile + '.stderr.tmp'
+$childProc = $null
+$runExit = -1
+$endReason49 = 'process_exit'
+$turnSignal49 = ''
+$childExited49 = $false
+$lastData49 = Get-Date
+$outOffset49 = 0L
+$errOffset49 = 0L
+$startArgs49 = Format-CommandLine49 $cmdArgs
 try {
   Set-Location -LiteralPath $WorkspaceDir
-  $outLines = & $exeCmd.Source @cmdArgs 2>&1 | ForEach-Object {
-    $line = [string]$_
-    if ($null -ne $outWriter) { try { $outWriter.WriteLine($line) } catch { } }
-    $line
+  $childProc = Start-Process -FilePath $exeCmd.Source -ArgumentList @($startArgs49) -NoNewWindow -PassThru `
+      -RedirectStandardOutput $tmpOut49 -RedirectStandardError $tmpErr49 -WorkingDirectory $WorkspaceDir
+  Say ("SPAWN_CHILD_STARTED pid=" + $childProc.Id + " exe=" + $exeCmd.Source + " args=" + $startArgs49)
+  # The pids go into the attempt RIGHT NOW (B49): the gate needs them to tell a
+  # dead attempt from a quiet one.
+  Record-AttemptChildPid ([int]$childProc.Id)
+  $dest49 = $null
+  try {
+    $dest49 = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+    while ($true) {
+      $newOut49 = Copy-AppendedBytes49 $tmpOut49 $outOffset49 $dest49
+      $newErr49 = Copy-AppendedBytes49 $tmpErr49 $errOffset49 $dest49
+      if ($newOut49 -ne $outOffset49 -or $newErr49 -ne $errOffset49) {
+        $outOffset49 = $newOut49
+        $errOffset49 = $newErr49
+        $lastData49 = Get-Date
+      }
+      if (-not $childExited49) {
+        try { $childExited49 = $childProc.HasExited } catch { $childExited49 = $false }
+      }
+      # The runtime may finish its turn and stay alive: the cc-haha sidecar
+      # waits for the next link to be started. The runtime says when its turn
+      # is over (B49), and that is the signal the driver waits for.
+      if ($turnSignal49 -eq '') {
+        $sigOut49 = Find-TurnSignal49 $tmpOut49
+        if ($sigOut49 -eq '') { $sigOut49 = Find-TurnSignal49 $tmpErr49 }
+        if ($sigOut49 -ne '') { $turnSignal49 = $sigOut49 }
+      }
+      if ($turnSignal49 -ne '') { $endReason49 = 'runtime_turn_signal'; break }
+      if ($childExited49) {
+        # The child is gone and the bytes it wrote are already in the file. A
+        # short quiet grace collects the last of them without waiting for an
+        # EOF that a grandchild may still hold.
+        $idle49 = ((Get-Date) - $lastData49).TotalSeconds
+        if ($idle49 -ge 3) { break }
+      }
+      Start-Sleep -Milliseconds 100
+    }
+  } finally {
+    if ($null -ne $dest49) { try { $dest49.Dispose() } catch { } }
+  }
+  # The child may still be alive after its turn is over. It gets a moment to
+  # leave on its own; then the chain goes on without it, because the turn is
+  # done and the runtime is only lingering.
+  if (-not $childExited49) {
+    try { [void]$childProc.WaitForExit(3000) } catch { }
+    try { $childExited49 = $childProc.HasExited } catch { $childExited49 = $false }
+  }
+  if ($childExited49) {
+    try { $runExit = $childProc.ExitCode } catch { $runExit = -1 }
+  } else {
+    $runExit = 0
+    Say ("WARN reason=runtime_still_alive_after_the_turn pid=" + $childProc.Id + " action=the_turn_is_done_the_chain_goes_on")
   }
 } catch {
   if ($null -ne $outWriter) { try { $outWriter.WriteLine('SPAWN_ERROR ' + $_.Exception.Message) } catch { } }
@@ -700,14 +880,27 @@ try {
 } finally {
   Set-Location -LiteralPath $prevCwd
 }
-$runExit = $LASTEXITCODE
-if ($null -ne $outWriter) {
-  try { $outWriter.WriteLine('SPAWN_EXIT code=' + $runExit + ' ended_at=' + (Get-Date).ToString('o')) } catch { }
-  try { $outWriter.Flush(); $outWriter.Close() } catch { }
-  $outWriter = $null
+# The end marker goes into the evidence file as well: it is what tells the gate
+# that the attempt is over.
+try {
+  $endLine49 = 'SPAWN_EXIT code=' + $runExit + ' ended_at=' + (Get-Date).ToString('o') + ' reason=' + $endReason49 + ' turn_signal=' + $turnSignal49
+  $endBytes49 = [Text.UTF8Encoding]::new($false).GetBytes($endLine49 + "`n")
+  $endStream49 = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+  try { $endStream49.Write($endBytes49, 0, $endBytes49.Length); $endStream49.Flush() } finally { $endStream49.Dispose() }
+} catch {
+  Say ("WARN reason=end_marker_not_written error=" + $_.Exception.Message)
 }
+Say ("SPAWN_RUN_ENDED exit=" + $runExit + " reason=" + $endReason49 + " turn_signal=" + $turnSignal49)
 Clear-EphemeralProject
-$outText = ($outLines -join "`n")
+$outText = ''
+try {
+  if (Test-Path -LiteralPath $inflightOutputFile -PathType Leaf) {
+    $outText = [IO.File]::ReadAllText($inflightOutputFile, [Text.UTF8Encoding]::new($false))
+  }
+} catch {
+  $outText = ''
+}
+$outLines = @($outText -split "`r?`n")
 
 # The raw runtime output is on disk already: it was streamed into the evidence
 # file while the child ran. Without it a link that did nothing is

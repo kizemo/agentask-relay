@@ -415,8 +415,31 @@ $ledger = $null
 $curNum = 1
 $maxNum = $maxStagesNum
 if (Test-Path -LiteralPath $ledgerPath) {
-  $raw = Get-Content -LiteralPath $ledgerPath -Raw -Encoding UTF8
-  $ledgerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $ledgerPath).Hash
+  # The ledger is written by the peer link, so the read can lose the race with
+  # the writer: on Windows the file is momentarily locked and Get-Content
+  # throws. An unhandled read error ended the run with exit 1 and a stack
+  # trace, a code outside the published contract {0,2,3,4}, and the gate never
+  # got to say anything about the chain it refused. The read is retried a few
+  # times over about a second, and a ledger that stays unreadable is a refusal
+  # with a verdict line, not a crash.
+  $raw = ''
+  $ledgerHash = ''
+  $readErr = ''
+  for ($readTry = 1; $readTry -le 5; $readTry++) {
+    try {
+      $raw = Get-Content -LiteralPath $ledgerPath -Raw -Encoding UTF8
+      $ledgerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $ledgerPath).Hash
+      $readErr = ''
+      break
+    } catch {
+      $readErr = ($_.Exception.Message -replace '\s+', '_')
+      Start-Sleep -Milliseconds 200
+    }
+  }
+  if ($readErr -ne '') {
+    Say "FAIL reason=ledger_unreadable path=$ledgerPath detail=$readErr"
+    exit 3
+  }
   try { $ledger = $raw | ConvertFrom-Json } catch {
     Say "FAIL reason=ledger_unparsable path=$ledgerPath"
     exit 3
@@ -926,7 +949,7 @@ if ($hostProjectMode -eq 'parent') {
 # (docs\relay\relay-ledger.ps1 becomes docsrelayrelay-ledger.ps1 and the script
 # is not found, exit 64). The mcode runtime has no such parser, so its prompt
 # keeps the Windows paths byte for byte.
-$ledgerRuleText = '- Ledger writes go through the gate docs\relay\relay-ledger.ps1, never by hand. Recipe: (1) run pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status and read sha256 from its LEDGER_STATE line. (2) Write an ASCII JSON patch file under docs\relay\ using only append-only intent: stage_done, stage_fields, append_stage, sessions_append, notes_append, ledger_docs_append, blocked_on_append, set_status, bump_current_stage, next_session_id. (3) Validate it with -DryRun on the same command. (4) Commit it with -Action commit and that same sha256. A stale sha means the ledger moved under you: re-read status, rebuild the patch, retry once. Exit codes: 0 committed, 2 bad argument, 3 refused (CAS conflict or rule violation), 4 lock timeout, 5 unreadable patch. status=running is reserved for the human who starts the chain. If the gate refuses and you cannot satisfy it, stop and report rather than editing the ledger directly.'
+$ledgerRuleText = '- Ledger writes go through the gate docs\relay\relay-ledger.ps1, never by hand. Recipe: (1) run pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status and read sha256 from its LEDGER_STATE line. (2) Write an ASCII JSON patch file under docs\relay\ using only append-only intent: stage_done, stage_fields, append_stage, sessions_append, notes_append, ledger_docs_append, blocked_on_append, set_status, bump_current_stage, next_session_id. The one exception is stage_session_id: it rebinds the stage the chain is on to the session that is actually running it, and only when the chain is running, that stage is not done, and the new id is a uuid (protocol section 18). (3) Validate it with -DryRun on the same command. (4) Commit it with -Action commit and that same sha256. A stale sha means the ledger moved under you: re-read status, rebuild the patch, retry once. Exit codes: 0 committed, 2 bad argument, 3 refused (CAS conflict or rule violation), 4 lock timeout, 5 unreadable patch. status=running is reserved for the human who starts the chain. If the gate refuses and you cannot satisfy it, stop and report rather than editing the ledger directly.'
 $ledgerRule = $ledgerRuleText
 if ($cliRuntime) { $ledgerRule = $ledgerRuleText.Replace('docs\relay\', 'docs/relay/') }
 if ($hostProjectMode -eq 'parent' -and -not $cliRuntime) {

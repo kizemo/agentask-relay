@@ -69,8 +69,9 @@
      ① `pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status` → 记下输出里的 `sha256=<64hex>`；
      ② 写一个**纯 ASCII** 的 patch 文件表达意图，本环常用
      `{"stage_done":<阶段id>,"sessions_append":["<本环会话ID>"],"bump_current_stage":true,"next_session_id":"<下一环ID或null>"}`
-     （键只有 10 个：`stage_done` / `stage_fields` / `append_stage` / `sessions_append` / `notes_append` /
-     `ledger_docs_append` / `blocked_on_append` / `set_status` / `bump_current_stage` / `next_session_id`；
+     （键只有 11 个：`stage_done` / `stage_fields` / `append_stage` / `sessions_append` / `notes_append` /
+     `ledger_docs_append` / `blocked_on_append` / `set_status` / `bump_current_stage` / `next_session_id` /
+     `stage_session_id`；
      未知键直接 `exit 2`，防拼错静默失效；`*_append` 去重后追加 ⇒ 同环重跑幂等）；
      **会话流水由闸门兜底**：`stage_done` 提交时闸门自己把本环会话 ID 登记进 `sessions[]`
      （先取 `stages[N].session_id`；没有就取台账里的 `next_session_id` —— 那正是当前在跑的这一环，
@@ -402,6 +403,16 @@ MCode 的下一环是一个**常驻会话**，`session_create` 之后它自己�
   打印 `FAIL reason=stage_already_spawned`（陈旧时 `…_stale`）并**退出 3，一个进程都不起**。
   详见 §15。
 - 幂等键：`-Stage`（缺省时从 prompt 头 `RELAY_STAGE=<n>` 解析，再缺省从台账 `current_stage`）+ 会话 id。
+- **子进程 pid 立刻落账（B49）**：驱动用 `Start-Process -PassThru` 起运行时进程，
+  **一起来就把子进程 pid（`pid`）与驱动自己的 pid（`driver_pid`）写进 attempt 行**
+  （`relay-lock.ps1 -Action inflight-record -ProcId <子 pid> -DriverPid <驱动 pid>`），
+  不等运行结束才写 —— 驱动中途被杀时，这两行就是「双 pid 皆亡 ⇒ 死证据」的依据（§15.4）。
+- **收工判据（B49 · 已裁决）**：**先读运行时自带的回合完成标记**
+  （Claude 的 `{"type":"result"}` / Codex 的 turn 结束标记）判收工；**读不到才退回等子进程退出**
+  （退出后给 3 秒静默宽限，把管道里已到的字节收干净）。**不以管道 EOF 为结束条件**
+  （EOF 会挂在「运行时回合结束但不退进程」的运行时上，永不收工）。
+  证据文件 `docs\relay\relay-spawn-output\<sid>.txt` 的搬运是**原始字节复制**，
+  不得用 `Get-Content` 再写（控制台代码页 936 会把 CJK 全变乱码）。
 
 ### 10.5 OpenClaw 的硬约束
 
@@ -654,7 +665,8 @@ permit 闸门（§10.7 / §12.1）保证的是**一次交接 = 一个一次性�
 | --- | --- | --- | --- |
 | `inflight-check` | 只查不写 | `SPAWN_INFLIGHT none stage=… sid=…` | 0 |
 | `inflight-claim` | 查 + 写（原子 claim 锁串行化） | `SPAWN_INFLIGHT_CLAIMED attempt=… stage=… sid=… runtime=… output=… path=…` | 0 |
-| `inflight-record` | 把一次尝试标成 `finished` / `failed` / `cleared` | `SPAWN_INFLIGHT_RECORDED attempt=… stage=… state=… pid=…` | 0 |
+| `inflight-claim`（命中死证据时） | 旧 attempt 置 `cleared`，放行新 attempt | `SPAWN_INFLIGHT_AUTO_CLEARED attempt=… stage=… pid=… driver_pid=… reason=runtime_and_driver_processes_gone` | 0 |
+| `inflight-record` | 把一次尝试标成 `finished` / `failed` / `cleared` | `SPAWN_INFLIGHT_RECORDED attempt=… stage=… state=… pid=… driver_pid=…` | 0 |
 | `inflight-clear` | 人工放行一个陈旧尝试（**不删记录**，只改状态） | `SPAWN_INFLIGHT_CLEARED changed=… stage=… sid=…` | 0 |
 
 拒绝路径：
@@ -663,17 +675,54 @@ permit 闸门（§10.7 / §12.1）保证的是**一次交接 = 一个一次性�
 | --- | --- | --- |
 | `SPAWN_REFUSED reason=stage_already_spawned stage=… sid=… pid=… attempt=… state=… started_at=…` | 同阶段已有活着的尝试 | 5 |
 | `SPAWN_REFUSED reason=session_already_spawned …` | 同会话 id 已有活着的尝试 | 5 |
-| `SPAWN_INFLIGHT stale stage=… sid=… attempt=… state=… hint=…` | 上一次尝试**没被关闭**且已不活 | 3 |
+| `SPAWN_INFLIGHT stale stage=… sid=… attempt=… state=… pid=… driver_pid=… reason=… hint=…` | 上一次尝试**没被关闭**且已不活（硬证据）；`reason=runtime_and_driver_processes_gone` 表示双 pid 皆亡 | 3 |
+| `SPAWN_INFLIGHT suspect stage=… sid=… attempt=… state=… started_at=… hint=…` | 上一次尝试**只是安静**、未证明已死（弱证据）：**仍然阻断**，由人判断 | 5 |
+
+`inflight-check` **只报告、不动数据**（命中死证据也仍 exit 3，须人工 `inflight-clear`）；
+只有 `inflight-claim` 才会在**双 pid 皆亡**这一硬证据下自动接管（exit 0，§15.4）。
 
 ### 15.4 活判据与「宁可阻塞、不可双写」
 
-一次尝试算**活着**，当且仅当：它的进程还在，**或** 它的证据文件
-（`docs\relay\relay-spawn-output\<sid>.txt`）有 `SPAWN_INFLIGHT` 头、没有 `SPAWN_EXIT` 尾、
-且最后写入时间在 1800 秒内。证据文件在子进程**启动前**就建好，子进程运行时**流式追加**，
+一次尝试的 attempt 行有**两个 pid**（B49）：`pid` = 驱动拉起的运行时进程 pid，
+`driver_pid` = 驱动自己的 pid。两个都写进去，是因为**运行时退了不等于活结束了**
+（worker 可能还在跑），而**驱动被杀**才是「没人会再来关这个 attempt」的硬信号。
+
+判活**按固定顺序**判，顺序不能换（换了就会出假死/假活）：
+
+| # | 判据 | 结论 |
+| --- | --- | --- |
+| 1 | attempt 是终态（`finished` / `failed` / `cleared`） | 死 |
+| 2 | `pid>0` 且该进程还在 | 活 |
+| 3 | `driver_pid>0` 且该进程还在 | 活 |
+| 4 | **双 pid 皆亡**（死证据 `runtime_and_driver_processes_gone`） | 死 |
+| 5 | 证据文件里有 `SPAWN_EXIT` | 死 |
+| 6 | 证据文件年龄 ≤ 1800 秒 | 活 |
+| 7 | attempt 自身年龄 ≤ 7200 秒 | 可疑 |
+| 8 | 其余 | 死 |
+
+第 4 步**必须排在第 6/7 步（文件年龄）之前**：驱动被杀一分钟的 attempt，证据文件还很新，
+按年龄规则会被判「活」；反过来，跑了很久的活 attempt 证据文件停更，按年龄规则会被误判「死」。
+**单缺一个 pid 不算死**（缺 pid ⇒ 拿不到死证据 ⇒ 走弱证据）。
+
+证据文件 `docs\relay\relay-spawn-output\<sid>.txt` 在子进程**启动前**就建好，子进程运行时**流式追加**，
 结束时补一行 `SPAWN_EXIT code=… ended_at=…`。
 
+**attempt 状态集没有 `running`**：实际只写 `starting` / `finished` / `failed` / `cleared`。
+`starting` 覆盖整个在飞期（从 claim 到关闭），终态由关闭动作一次性写入；不存在 `starting→running` 这一步。
+
+**死证据 ⇒ 自动接管（B49 · 已裁决）**：`inflight-claim` 拿到第 4 步的死证据时，把旧 attempt 置
+`state="cleared"` + `ended_by="gate:auto-clear:runtime_and_driver_processes_gone"`，
+**放行新 attempt**并 **exit 0**（stdout 打 `SPAWN_INFLIGHT_AUTO_CLEARED`）。旧 attempt 留在台账里当历史。
+「可疑」（弱证据）与「没有死证据的死」**仍然必须人工 `inflight-clear`**；
+`inflight-check` 的口径也**不变**（仍 exit 3 + `reason=…`）⇒ **查只报告，接管才动数据**。
+
+`SPAWN_INFLIGHT_CLAIMED` 与 `SPAWN_INFLIGHT_AUTO_CLEARED` **只打 stdout、不落盘**。
+要留**持久证据**看 `docs\relay\.spawn-inflight.json`：该阶段出现了**新 attempt 行**
+（新 `attempt_id` + 新 `session_id` + `pid>0`）＝ claim 成功；旧 attempt 行
+`state="cleared"` + `ended_by="gate:auto-clear:<reason>"` ＝ 自动接管发生过。
+
 判不出来时（进程没了、文件过期、状态没关），台账**按陈旧处理**：闸门**拒绝**（exit 3），
-由人用 `inflight-clear` 放行，**绝不自动放行**。方向永远是「阻塞」而不是「双写者」。
+方向永远是「阻塞」而不是「双写者」。
 
 ### 15.5 驱动的行为
 
@@ -682,11 +731,53 @@ permit 闸门（§10.7 / §12.1）保证的是**一次交接 = 一个一次性�
 `FAIL reason=stage_already_spawned`（陈旧时是 `stage_already_spawned_stale`）+ `HINT`，**退出 3，
 不起任何进程**。正常路径在跑完（或失败）后调 `inflight-record` 关闭本次尝试，**关闭掉的尝试是历史，不挡下一次**。
 
+**判活口径（B46 · 三态；B49 修正读法）**：判活不是布尔值，而是**三态**。装置**从不打印字面量 `live`**
+（唯一例外是 `gate-status` 的 `GATE_INFLIGHT live=<n>`，那是**活 attempt 的条数**，不是某一次 attempt 的判活结论）
+⇒ **判读只能靠「输出串 + 退出码」**，grep `live` 永远搜不到判活结论：
+
+| 三态 | 含义 | 装置输出串 | 退出码 |
+| --- | --- | --- | --- |
+| 活 | 硬证据（进程在 / 证据文件刚动过且无结束标记） | `SPAWN_REFUSED reason=stage_already_spawned …` | 5 |
+| 可疑 | 弱证据（证据文件缺失或停更，但 attempt 自身未超硬上限 `$inflightHardSeconds`，2 h，以 `started_at` 为准） | `SPAWN_INFLIGHT suspect …` | 5 |
+| 死 | 硬证据（终态 / **双 pid 皆亡** / 证据文件里有 `SPAWN_EXIT` / 超硬上限） | `SPAWN_INFLIGHT stale …` | 3 |
+
+只看 output 文件年龄会把**活着的**长跑批误判成死（长跑批期间 output
+文件不再被写，曾让 doctor 报假阳性 `stage_session_dead`），也会把刚 claim、output 文件还没建的
+attempt 判死（第二个驱动就能 claim 同一阶段 ⇒ 双写）。**两套口径**：
+① **闸门口径**（`inflight-check` / `inflight-claim`）——活与可疑**都阻断**
+（活 → `SPAWN_REFUSED reason=…` exit 5；可疑 → `SPAWN_INFLIGHT suspect …` exit 5），
+只有死才回 `SPAWN_INFLIGHT stale` exit 3（须人工 `inflight-clear`）：宁可多挡一次，不开双写口子。
+**唯一例外**：死证据「双 pid 皆亡」在 `inflight-claim` 上会**自动接管**（exit 0，§15.4）；
+`inflight-check` 不自动接管，仍 exit 3。
+② **看门狗口径**（`relay-watch.ps1`）——可疑只报 `WATCH state=SUSPECT`，**不升级为 DEAD**
+（升级会误杀活着的长跑批）；死才进死链收尾。
+判 stale 不等于可以清：清活着的在飞记录就是双写口子，仍要人工拿证据判断。
+
 ### 15.6 与台账的关系
 
 台账 `docs\relay.json` **不动**：它的 `stages[n].spawn_attempts[]` 不加字段（台账有 CAS + 只追加不变式）。
 审计轨迹全部落在 `docs\relay\.spawn-inflight.json`（只增不删，`cleared` 的尝试也留在里面）。
-`gate-status` 会多打一行 `GATE_INFLIGHT live=<n> pid=<pid> path=…`。
+`gate-status` 会多打一行 `GATE_INFLIGHT live=<n> pid=<pid> path=…`（那是**活 attempt 的条数**，不是判活结论）。
+
+### 15.7 链是嵌套的 ⇒ 收工类判据的取样基准点（B49 铁律）
+
+**结构事实**：接力链不是并行流水线，而是**嵌套**的 —— 环 N 的驱动起环 N+1，环 N+1 的驱动再起环 N+2。
+cc-haha 这类运行时的 sidecar **在自己这一环的回合结束时不会退出**（它在等自己 spawn 出去的下一环收工）。
+⇒ **收工从最后一环往前逐层回卷**：attempt 的闭合、supervisor 的退出**必然发生在整链收尾之后**。
+
+> **铁律（B49）**：**收工类判据（attempt 闭合 / supervisor 退出 / 下一链可 claim）
+> 必须在整链收尾之后取样；链内取样必然得到假 FAIL。**
+> 验收链的判据表必须显式标注**取样基准点**（"以链收尾为基准" vs "以环交接为基准"）。
+
+实测对照（同一台机器、同一链、只差取样时点）：
+
+| 判据 | 环内取样 | 整链收尾后取样 |
+| --- | --- | --- |
+| supervisor 是否已退出 | FAIL（交棒后 10m10s 仍活） | HOLD（收尾后数分钟内退出） |
+| 收官时 attempt ≠ `starting` | FAIL（早环仍 `starting`） | HOLD（三环 attempt 终态全 `finished`） |
+| 新链首环 `inflight-claim` | FAIL（`SPAWN_REFUSED` exit 5） | HOLD（`SPAWN_INFLIGHT_CLAIMED` exit 0） |
+
+写验收脚本时：先确认「链已收尾」（台账 `status ∈ {done, blocked}` 且无活 attempt），再取样。
 
 ---
 
@@ -704,6 +795,8 @@ permit 闸门（§10.7 / §12.1）保证的是**一次交接 = 一个一次性�
   方向永远是「宁可阻塞、不可双写」（§15.4），所以默认不开。
 - 单看门狗锁 `docs\relay\.relay-watch.lock`：第二个看门狗退出 4，避免两个看门狗互相打架。
 - 状态文件 `docs\relay\.watch-state.json`：只记**观察到的**状态，**不是进度真相**（真相仍只有 `docs\relay.json`）。
+- `-ChainMaxSeconds`（默认 `21600` 秒 = 6 小时，传 `0` 关闭）：**链级墙钟上限**，只针对「一个环节卡住不动」这种硬卡死。实测单环 14–39 分钟，远小于这个上限，所以它平时不会响。
+  看门狗**不造新的活判据**，只比对 attempt 的年龄：年龄超过上限就把状态判成 `DEAD`，`reason=chain_wall_clock_exceeded`，再走 16.3 的收尾四步；收尾前先杀掉该 attempt 的进程树（运行时与驱动各一棵，打印 `WATCH_KILL reason=chain_wall_clock_exceeded`），然后把 attempt 记 `failed`、把链追加成 `status=blocked` 并释放锁，等人接手。驱动侧**不因这个上限改判据**：它仍以「子进程退出」为准（见 §15.5）。
 
 ### 16.2 状态机
 
@@ -775,3 +868,48 @@ doctor 与看门狗**都不自造活判据** —— 活判据只有一份，在 
 - 换 provider / 换模型 id 之后跑的那一轮**不计入**同一目标的复跑预算（新判据体系，重新计 2 轮），
   但**必须在交接文档里写清「因换模型重跑」**，否则读者会把两轮红绿当成同一判据的反复。
 - 改 provider 之后**不继承**上一 provider 的「已绿」结论。
+
+---
+
+## 18. 环被中断后的会话身份重绑（B45 / F4）
+
+### 18.1 现象：同一阶段挂着两个会话身份
+
+一环被 429 / 崩溃打断后换新 session id 重启时，台账里 `stages[N].session_id` 仍是**死掉那次**的
+会话 id，而 `next_session_id` 已经是**活的那次**。同一个阶段于是挂着两个身份：任何按 stage 归组的
+视图都会显示两遍；更糟的是关阶段时闸门按 `stages[N].session_id` 登记会话流水 ⇒ **把死 session 记成
+「跑完这一阶段的那个」**，而真正在跑的活 session 永远进不了轨迹，台账从此自相矛盾。
+
+### 18.2 唯一合法修法：patch 键 `stage_session_id`
+
+`stage_fields` 禁改阶段身份（`id` / `stage`），`stage_done` 会关阶段 ⇒ 重绑需要自己的键。
+
+- **目标阶段**：`current_stage` 指向的那一个。patch **不带**阶段号 ⇒ 无法用重绑去篡改历史阶段。
+- **前置**：链必须 `status=running`；目标阶段不得是 `done`；新 id 必须是 UUID。
+- **拒绝路径**（均 `exit 2`）：
+  `stage_session_id_invalid`（不是 UUID）/ `stage_session_rebind_not_running`（链不是 running）/
+  `stage_session_rebind_closed_stage`（目标阶段已 done）/ `stage_session_id_unchanged`（与原 id 相同）/
+  `stage_session_id_in_use`（该 id 已属别的阶段）/ `stage_session_id_with_stage_done`（与关阶段同包）。
+- **落库回显**：`LEDGER_STAGE_SESSION_REBOUND stage=<n> before=<旧id> after=<新id>`。
+- **会话流水**：重绑的活 session 同时登记进 `sessions[]`（`LEDGER_SESSION_REGISTERED session=… source=stage_session_rebind`）
+  ⇒ 之后关阶段时闸门看到它已登记，回显 `LEDGER_SESSION_ALREADY_REGISTERED session=…`；
+  死的那次仍留在轨迹里（**不许抹掉**）。
+- **只追加不变式**：验证循环对**被重绑的那一条** stage 放行 `session_id` 这一个键，其余键照旧全查。
+
+### 18.3 机检：doctor 报 `stage_session_mismatch`
+
+`DANGLING stage=<n> session_id=<死id> next_session_id=<活id> reason=stage_session_mismatch` ⇒ `exit 3`。
+判据很窄：**running 链** + **当前阶段** + 该阶段**确实带** `session_id` + 链**确实有** `next_session_id`，
+且两者**不是同一个 id**。阶段还没绑会话、或指针被停链配方清空，都**不算**分叉。
+
+### 18.4 环被 429 打断后重启的 SOP（六步）
+
+1. **换全新 uuid**（旧 id 被侧车占死；残留 transcript / session-env **不许删**）。
+2. **台账一个 patch 内**写 `next_session_id` **和** `stage_session_id`（CAS：先 `-Action status` 取 sha →
+   `-DryRun` → commit）。两个键缺一不可：只写 `stage_session_id` 会让 `next_session_id` 仍指着死 id，
+   doctor 照样报分叉。
+3. **prompt 两处** id 同步（`RELAY_SESSION_ID=` 行 + 交接命令里的字面 id），UTF-8 无 BOM 等长替换。
+4. **起环命令**的 `-Model` 用**当前激活 provider 的真实 model id**（不是 `auto`）。
+5. **doctor 复核**：`stage_session_mismatch` 必须为 0 才算重启完成。
+6. **notes_append** 记一句「attempt 1 因 429 中止、attempt 2 换 id」—— 死 attempt 留在 `sessions[]` 轨迹里，
+   不许抹掉。
