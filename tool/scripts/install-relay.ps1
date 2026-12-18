@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Idempotent installer. Copies the validated device scripts (start-relay.ps1,
-  relay-lock.ps1, relay-ledger.ps1, relay-spawn.ps1), the generic relay protocol, the
+  relay-lock.ps1, relay-ledger.ps1, relay-spawn.ps1, relay-watch.ps1 and, when
+  the kit ships it, relay-notify.ps1), the generic relay protocol, the
   project adjudication skeleton and the managed rule block into the target repository,
   then self-checks the result and writes the activation prompt that starts the chain.
 
@@ -278,9 +279,34 @@ function Get-FileStamp {
   return "bytes=$($f.Length) sha16=$h"
 }
 
+# The sha of a device file as the LAST install left it. It is read from the
+# descriptor of the previous install, before this run overwrites it, and it is
+# what tells an upgrade (the file on disk is still the one the installer
+# wrote) apart from a local change (somebody edited the file afterwards).
+function Get-RecordedDeviceSha {
+  param($Descriptor, [string]$Name)
+  if ($null -eq $Descriptor) { return '' }
+  $devMap = $null
+  try { $devMap = $Descriptor.devices } catch { $devMap = $null }
+  if ($null -eq $devMap) { return '' }
+  $prop = $null
+  try { $prop = $devMap.PSObject.Properties[$Name] } catch { $prop = $null }
+  if ($null -eq $prop) { return '' }
+  $sha = ''
+  try { $sha = [string]$prop.Value.sha256 } catch { $sha = '' }
+  return $sha.Trim().ToLowerInvariant()
+}
+
+# Installs one file. A device file (-DeviceFile) follows the sha rule:
+#   absent locally              -> COPY (a plain install)
+#   present, sha == recorded    -> UPGRADE (the new template is written over it)
+#   present, sha != recorded    -> KEEP_LOCAL (the local copy was changed and
+#                                  is never overwritten silently; -Force does)
+# A file that is not a device file keeps the old rule: it is kept unless
+# -Force is given.
 function Install-File {
-  param([string]$Src, [string]$Dst, [string]$Label)
-  if (-not (Test-Path -LiteralPath $Src)) { Warn "$Label template_missing src=$Src"; return 'missing' }
+  param([string]$Src, [string]$Dst, [string]$Label, [string]$RecordedSha = '', [switch]$DeviceFile)
+  if (-not (Test-Path -LiteralPath $Src)) { Warn "reason=template_missing file=$Label src=$Src"; return 'missing' }
   if (Test-Path -LiteralPath $Dst) {
     $ha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Src).Hash
     $hb = (Get-FileHash -Algorithm SHA256 -LiteralPath $Dst).Hash
@@ -288,7 +314,26 @@ function Install-File {
       Log "SKIP $Label identical bytes=$((Get-Item -LiteralPath $Dst).Length)"
       return 'identical'
     }
-    if (-not $Force) { Warn "$Label exists_different kept hint=rerun_with_-Force"; return 'kept' }
+    if ($DeviceFile) {
+      $localSha = $hb.Trim().ToLowerInvariant()
+      $recSha = ''
+      if (-not [string]::IsNullOrWhiteSpace($RecordedSha)) { $recSha = $RecordedSha.Trim().ToLowerInvariant() }
+      if ($recSha -ne '' -and $recSha -eq $localSha) {
+        # Nobody touched the file since the last install: the new template is
+        # written over it and the old and the new sha are both reported.
+        Copy-Item -LiteralPath $Src -Destination $Dst -Force
+        $hn = (Get-FileHash -Algorithm SHA256 -LiteralPath $Dst).Hash.Trim().ToLowerInvariant()
+        Log "UPGRADE file=$Label old_sha16=$($localSha.Substring(0,16)) new_sha16=$($hn.Substring(0,16))"
+        return 'upgraded'
+      }
+      if (-not $Force) {
+        Warn "KEEP_LOCAL file=$Label local_sha16=$($localSha.Substring(0,16)) hint=the_local_copy_differs_from_the_installed_one_it_is_kept"
+        return 'kept'
+      }
+    } elseif (-not $Force) {
+      Warn "$Label exists_different kept hint=rerun_with_-Force"
+      return 'kept'
+    }
   }
   Copy-Item -LiteralPath $Src -Destination $Dst -Force
   $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $Dst).Hash
@@ -665,6 +710,7 @@ $relayStartPath = Join-Path $relayDir 'start-relay.ps1'
 $relayLedgerPath = Join-Path $relayDir 'relay-ledger.ps1'
 $relaySpawnPath = Join-Path $relayDir 'relay-spawn.ps1'
 $relayWatchPath = Join-Path $relayDir 'relay-watch.ps1'
+$relayNotifyPath = Join-Path $relayDir 'relay-notify.ps1'
 $agentRelayPath = Join-Path $docsDir 'AGENT-RELAY.md'
 $sopPath = Join-Path $docsDir 'RELAY-SOP.md'
 $adaptPath = Join-Path $docsDir 'RELAY-ADAPTATION.md'
@@ -672,11 +718,29 @@ $ledgerPath = Join-Path $docsDir 'relay.json'
 $activationPath = Join-Path $relayDir 'ACTIVATION-PROMPT.txt'
 $reportPath = Join-Path $relayDir 'install-report.md'
 
-Install-File -Src (Join-Path $templateDir 'relay-lock.ps1') -Dst $relayLockPath -Label 'relay-lock.ps1' | Out-Null
-Install-File -Src (Join-Path $templateDir 'start-relay.ps1') -Dst $relayStartPath -Label 'start-relay.ps1' | Out-Null
-Install-File -Src (Join-Path $templateDir 'relay-ledger.ps1') -Dst $relayLedgerPath -Label 'relay-ledger.ps1' | Out-Null
-Install-File -Src (Join-Path $templateDir 'relay-spawn.ps1') -Dst $relaySpawnPath -Label 'relay-spawn.ps1' | Out-Null
-Install-File -Src (Join-Path $templateDir 'relay-watch.ps1') -Dst $relayWatchPath -Label 'relay-watch.ps1' | Out-Null
+# The descriptor of the PREVIOUS install is read before this run overwrites it
+# (section 7b): its devices map holds the sha of every device file as the
+# last install left it, and that is what tells an upgrade apart from a local
+# change. An install without a descriptor has no record: nothing was ever
+# proven to be unmodified, so every differing local file is kept.
+$prevDescriptor = $null
+$prevDescriptorPath = Join-Path $relayDir 'relay-runtime.json'
+if (Test-Path -LiteralPath $prevDescriptorPath -PathType Leaf) {
+  try {
+    $prevDescriptor = Get-Content -LiteralPath $prevDescriptorPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  } catch {
+    $prevDescriptor = $null
+  }
+}
+
+Install-File -Src (Join-Path $templateDir 'relay-lock.ps1') -Dst $relayLockPath -Label 'relay-lock.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-lock.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'start-relay.ps1') -Dst $relayStartPath -Label 'start-relay.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'start-relay.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-ledger.ps1') -Dst $relayLedgerPath -Label 'relay-ledger.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-ledger.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-spawn.ps1') -Dst $relaySpawnPath -Label 'relay-spawn.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-spawn.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-watch.ps1') -Dst $relayWatchPath -Label 'relay-watch.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-watch.ps1') | Out-Null
+# The announcer is optional: when its template is not in the kit, the file is
+# skipped with a warning and the install still succeeds.
+Install-File -Src (Join-Path $templateDir 'relay-notify.ps1') -Dst $relayNotifyPath -Label 'relay-notify.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-notify.ps1') | Out-Null
 Install-File -Src (Join-Path $templateDir 'AGENT-RELAY.md') -Dst $agentRelayPath -Label 'AGENT-RELAY.md' | Out-Null
 if (Test-Path -LiteralPath (Join-Path $templateDir 'RELAY-SOP.md')) {
   Install-File -Src (Join-Path $templateDir 'RELAY-SOP.md') -Dst $sopPath -Label 'RELAY-SOP.md' | Out-Null
@@ -1037,6 +1101,25 @@ $descriptorPath = Join-Path $relayDir 'relay-runtime.json'
 $nextLinkMode = 'session_tool'
 if ($Runtime -eq 'claude-code' -or $Runtime -eq 'codex' -or $Runtime -eq 'cc-haha') { $nextLinkMode = 'cli_driver' }
 elseif ($Runtime -eq 'openclaw') { $nextLinkMode = 'sessions_spawn_tool' }
+# The devices map is the sha of every device file AS IT IS ON DISK after this
+# install. The launcher compares the files with that record before it starts a
+# chain, and the next install compares them again: a file whose sha still
+# matches the record was not touched and can be upgraded, a file whose sha
+# differs was changed locally and is kept. A file that is not on disk (a
+# template the kit does not ship) has no entry.
+$deviceRecordFiles = @('start-relay.ps1', 'relay-lock.ps1', 'relay-ledger.ps1', 'relay-spawn.ps1', 'relay-watch.ps1', 'relay-notify.ps1')
+$devicesMap = [ordered]@{}
+foreach ($deviceFileName in $deviceRecordFiles) {
+  $deviceFilePath = Join-Path $relayDir $deviceFileName
+  if (-not (Test-Path -LiteralPath $deviceFilePath -PathType Leaf)) { continue }
+  try {
+    $deviceSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $deviceFilePath).Hash.Trim().ToLowerInvariant()
+    $deviceBytes = [int](Get-Item -LiteralPath $deviceFilePath).Length
+  } catch {
+    continue
+  }
+  $devicesMap[$deviceFileName] = [ordered]@{ sha256 = $deviceSha; bytes = $deviceBytes }
+}
 $descriptor = [ordered]@{
   runtime        = $Runtime
   next_link_mode = $nextLinkMode
@@ -1045,6 +1128,7 @@ $descriptor = [ordered]@{
   spawn_rule     = $spawnRule
   spawn_command  = $spawnCommand
   rule_files     = @($ruleTargets | ForEach-Object { Split-Path -Leaf $_.Path })
+  devices        = $devicesMap
   installed_at   = (Get-Date).ToString('o')
 }
 Write-Utf8NoBom -Path $descriptorPath -Content (($descriptor | ConvertTo-Json -Depth 5) -replace "`r`n", "`n")
@@ -1069,7 +1153,11 @@ if (Test-Path -LiteralPath $ledgerPath) {
 
 # --- 10. self check -----------------------------------------------------------
 if (-not $SkipVerify) {
-  foreach ($f in @($relayLockPath, $relayStartPath, $relayLedgerPath, $relaySpawnPath, $relayWatchPath)) {
+  # The announcer is optional: the kit ships it only when the template is
+  # present, so a missing file is skipped and never fails the install.
+  $asciiTargets = @($relayLockPath, $relayStartPath, $relayLedgerPath, $relaySpawnPath, $relayWatchPath)
+  if (Test-Path -LiteralPath $relayNotifyPath -PathType Leaf) { $asciiTargets += $relayNotifyPath }
+  foreach ($f in $asciiTargets) {
     if (-not (Test-Path -LiteralPath $f)) { Log "ASCII_CHECK file=$([IO.Path]::GetFileName($f)) missing=true"; $verdict = 'FAIL'; continue }
     $bytes = [IO.File]::ReadAllBytes($f)
     $nonAscii = 0

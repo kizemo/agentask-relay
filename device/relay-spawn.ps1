@@ -84,7 +84,27 @@ param(
   # a project behind that the user never asked for. With this switch the driver
   # moves the entry its own child created out of the registry and keeps the
   # transcript as evidence next to the run output.
-  [switch]$EphemeralWorkspace
+  [switch]$EphemeralWorkspace,
+  # The heartbeat keeps the evidence file growing while the child runs (R2).
+  # A runtime that buffers its output until the very end leaves the file
+  # untouched, and a file that does not grow cannot tell a live link from a
+  # stuck one. A value of 0 or less turns the heartbeat off.
+  [int]$HeartbeatSec = 15,
+  # The provider the chain has to run on (R7). Two providers with the same
+  # name and the same base url but a different key sit in DIFFERENT quota
+  # pools, and the sidecar picks one of them by activeId alone. The chain
+  # therefore has to be told which provider the main session uses.
+  [string]$ExpectedProviderId = '',
+  [string]$ExpectedProviderName = '',
+  # How often a five hour quota block is waited out (R6). A daily or a weekly
+  # quota is never waited out: it needs a human.
+  [int]$MaxQuotaRetries = 2,
+  # The diagnostic entry point of the quota classifier: it reads one text file,
+  # prints the class of the provider limit it names and exits. It starts no
+  # process, takes no lock and writes no ledger.
+  [string]$QuotaProbe = '',
+  # The retry index the diagnostic entry point uses to compute the wait time.
+  [int]$QuotaRetryIndex = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -134,6 +154,110 @@ function Get-ProfileDirectories {
   return @($list | Select-Object -Unique)
 }
 
+# --- helpers: the provider of the chain (R7) and the quota of the provider (R6) --
+# The provider configuration of the cc-haha desktop client. The sidecar picks
+# the provider by activeId alone, so the chain has to know which provider it
+# really runs on: two providers with the same name and the same base url but a
+# different key sit in different quota pools.
+function Get-ProviderConfigCandidates {
+  $list = New-Object System.Collections.Generic.List[string]
+  $cfg = $env:CLAUDE_CONFIG_DIR
+  if (-not [string]::IsNullOrWhiteSpace($cfg)) { $list.Add((Join-Path $cfg 'cc-haha\providers.json')) }
+  foreach ($profile in @(Get-ProfileDirectories)) {
+    $list.Add((Join-Path $profile '.claude\cc-haha\providers.json'))
+  }
+  return @($list | Select-Object -Unique)
+}
+
+# The active provider of the configuration. The api key is read but never
+# returned and never printed: the log of a run is evidence and must not carry
+# a secret.
+function Get-ActiveProvider {
+  $path = ''
+  foreach ($cand in @(Get-ProviderConfigCandidates)) {
+    if (Test-Path -LiteralPath $cand -PathType Leaf) { $path = $cand; break }
+  }
+  if ($path -eq '') { return $null }
+  $obj = $null
+  try { $obj = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+  if ($null -eq $obj) { return $null }
+  $activeId = [string]$obj.activeId
+  if ([string]::IsNullOrWhiteSpace($activeId)) { return $null }
+  $hit = $null
+  foreach ($cand in @($obj.providers)) {
+    if ($null -eq $cand) { continue }
+    if ([string]$cand.id -eq $activeId) { $hit = $cand; break }
+  }
+  if ($null -eq $hit) { return $null }
+  return [pscustomobject]@{
+    ActiveId = $activeId
+    Name = [string]$hit.name
+    BaseUrl = [string]$hit.baseUrl
+    Source = $path
+  }
+}
+
+# The wait between two attempts of a five hour quota block. The base and the
+# cap come from the environment so a test can press the wait down to a second.
+function Get-QuotaBaseSeconds {
+  $v = 0
+  if (-not [string]::IsNullOrWhiteSpace($env:RELAY_QUOTA_BASE_SEC)) {
+    if ([int]::TryParse([string]$env:RELAY_QUOTA_BASE_SEC, [ref]$v) -and $v -gt 0) { return $v }
+  }
+  return 60
+}
+function Get-QuotaCapSeconds {
+  $v = 0
+  if (-not [string]::IsNullOrWhiteSpace($env:RELAY_QUOTA_CAP_SEC)) {
+    if ([int]::TryParse([string]$env:RELAY_QUOTA_CAP_SEC, [ref]$v) -and $v -gt 0) { return $v }
+  }
+  return 1800
+}
+function Get-QuotaWaitSeconds([int]$Index) {
+  $base = Get-QuotaBaseSeconds
+  $cap = Get-QuotaCapSeconds
+  $wait = $base
+  if ($Index -gt 0) {
+    for ($i = 0; $i -lt $Index; $i++) {
+      $wait = $wait * 2
+      if ($wait -ge $cap) { return $cap }
+    }
+  }
+  if ($wait -gt $cap) { return $cap }
+  return $wait
+}
+
+# A provider answers with a 429 when the quota of its key is used up. The
+# number alone is not enough: it shows up in addresses and in ids as well. It
+# counts as a rate limit when the same paragraph names a limit.
+function Test-QuotaParagraph49([string]$Text) {
+  if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
+  if ($Text -notmatch '(?i)\b429\b') { return $false }
+  if ($Text -match '(?i)rate limit|quota|usage limit|too many requests') { return $true }
+  return $false
+}
+
+# The class of the quota: none, block_5h, period or unknown. A five hour
+# block resets by itself and is worth waiting out, a daily or a weekly quota
+# needs a human, and a 429 that names neither cannot be told apart from a
+# block by text alone.
+function Get-QuotaClass49([string]$Text) {
+  $hit = $false
+  foreach ($para in @([regex]::Split([string]$Text, '(?m)^\s*$'))) {
+    if (Test-QuotaParagraph49 $para) { $hit = $true; break }
+  }
+  if (-not $hit) {
+    # The paragraphs are the rule, and the whole text is the safety net: a
+    # provider that prints the status code and the reason in two blocks is
+    # still a rate limit.
+    if (Test-QuotaParagraph49 ([string]$Text)) { $hit = $true }
+  }
+  if (-not $hit) { return 'none' }
+  if ($Text -match '(?i)daily|weekly|monthly|per day|per week|per month|day quota|week quota|month quota') { return 'period' }
+  if ($Text -match '(?i)5 ?hour|five hour|hourly|reset(s)? in|block') { return 'block_5h' }
+  return 'unknown'
+}
+
 # --- 1. parameters --------------------------------------------------------------
 $cliRuntimes = @('claude-code', 'codex', 'cc-haha')
 # cc-haha (the Claude Code Haha desktop client) speaks the same CLI protocol as
@@ -154,6 +278,20 @@ $promptText = [IO.File]::ReadAllText($promptPath)
 if ($promptText.Length -gt 60000) {
   Say ("FAIL reason=prompt_too_large chars=" + $promptText.Length + " limit=60000")
   exit 2
+}
+# The quota probe is a diagnostic entry point: it reads one text file, prints
+# the class of the provider limit it names and exits. It starts no process,
+# takes no lock, writes no ledger and does not look at the provider.
+if (-not [string]::IsNullOrWhiteSpace($QuotaProbe)) {
+  $probeText = ''
+  if (Test-Path -LiteralPath $QuotaProbe -PathType Leaf) {
+    try { $probeText = [IO.File]::ReadAllText($QuotaProbe, [Text.UTF8Encoding]::new($false)) } catch { $probeText = '' }
+  }
+  $probeClass = Get-QuotaClass49 $probeText
+  $probeIs429 = 'false'
+  if ($probeClass -ne 'none') { $probeIs429 = 'true' }
+  Say ("QUOTA_CLASS class=" + $probeClass + " is_429=" + $probeIs429 + " wait_s=" + (Get-QuotaWaitSeconds $QuotaRetryIndex))
+  exit 0
 }
 if ([string]::IsNullOrWhiteSpace($WorkspaceDir)) { $WorkspaceDir = (Get-Location).Path }
 if (-not (Test-Path -LiteralPath $WorkspaceDir -PathType Container)) {
@@ -303,6 +441,47 @@ if ($spawnLedgerStatus -ne 'absent' -and $spawnLedgerStatus -ne 'running') {
     exit 3
   }
   Say ("WARN reason=chain_not_running " + $chainWhy + " (dry_run_would_not_execute)")
+}
+
+# --- 2a-0. the provider of the chain (R7) ---------------------------------------
+# Two providers with the same name and the same base url but a different key
+# sit in DIFFERENT quota pools, and the sidecar picks one of them by activeId
+# alone. A chain that runs on the wrong one is killed by the quota of a key
+# the main session does not use. The check therefore runs before the in-flight
+# gate: nothing is claimed and no process is started when it fails.
+$providerActiveId = ''
+$providerActiveName = ''
+$providerObj = Get-ActiveProvider
+if ($null -eq $providerObj) {
+  Say 'WARN reason=provider_config_not_found hint=the_chain_cannot_prove_which_provider_it_uses'
+} else {
+  $providerActiveId = $providerObj.ActiveId
+  $providerActiveName = $providerObj.Name
+  Say ("SPAWN_PROVIDER active_id=" + $providerActiveId + " name=" + $providerActiveName + " base_url=" + $providerObj.BaseUrl + " source=" + $providerObj.Source)
+  if ((-not [string]::IsNullOrWhiteSpace($ExpectedProviderId)) -and ($ExpectedProviderId -ne $providerActiveId)) {
+    Say ("FAIL reason=provider_mismatch active_id=" + $providerActiveId + " expected_id=" + $ExpectedProviderId + " hint=the_active_provider_is_not_the_one_the_main_session_uses; switch_it_or_start_the_chain_with_the_same_provider")
+    exit 2
+  }
+  if ((-not [string]::IsNullOrWhiteSpace($ExpectedProviderName)) -and ($ExpectedProviderName -ne $providerActiveName)) {
+    Say ("FAIL reason=provider_mismatch active_id=" + $providerActiveId + " name=" + $providerActiveName + " expected_name=" + $ExpectedProviderName + " hint=the_active_provider_is_not_the_one_the_main_session_uses; switch_it_or_start_the_chain_with_the_same_provider")
+    exit 2
+  }
+  if ([string]::IsNullOrWhiteSpace($ExpectedProviderId) -and [string]::IsNullOrWhiteSpace($ExpectedProviderName)) {
+    Say ("WARN reason=provider_unverified active_id=" + $providerActiveId + " name=" + $providerActiveName + " hint=the_chain_cannot_prove_it_uses_the_same_quota_pool_as_the_main_session")
+  }
+}
+# The model may name its provider: providerId/modelId. The sidecar can only
+# use the active provider, so a model of another provider is refused here
+# instead of dying later with a provider error.
+if (($providerActiveId -ne '') -and ($Model -match '^([^/]+)/(.+)$')) {
+  $modelProviderId = $matches[1]
+  $modelId = $matches[2]
+  if ($modelProviderId -ne $providerActiveId) {
+    Say ("FAIL reason=provider_not_active provider_id=" + $modelProviderId + " active_id=" + $providerActiveId + " hint=the_sidecar_can_only_use_the_active_provider; switch_the_active_provider_first")
+    exit 2
+  }
+  $Model = $modelId
+  Say ("SPAWN_MODEL provider_id=" + $modelProviderId + " model=" + $modelId)
 }
 
 # --- 2a-bis. the in-flight gate: one stage, one live attempt --------------------
@@ -761,6 +940,37 @@ function Clear-EphemeralProject {
   }
 }
 
+# A line into the evidence file, appended as UTF-8 without BOM and with LF.
+# The number of bytes written is returned: the size of the file is the offset
+# the quota of the next attempt is read from.
+function Append-EvidenceLine49([string]$Line) {
+  try {
+    $bytes = [Text.UTF8Encoding]::new($false).GetBytes($Line + "`n")
+    $stream = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+    try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush() } finally { $stream.Dispose() }
+    return $bytes.Length
+  } catch {
+    Say ("WARN reason=evidence_append_failed error=" + $_.Exception.Message)
+    return 0
+  }
+}
+
+# The text of the evidence file from a byte offset on. The quota of one
+# attempt is judged on its own bytes: the text of an earlier attempt stays
+# on disk, and a run that recovered must not be judged by the quota of the
+# attempt before it.
+function Get-EvidenceTextFrom49([long]$Offset) {
+  try {
+    if (-not (Test-Path -LiteralPath $inflightOutputFile -PathType Leaf)) { return '' }
+    $bytes = [IO.File]::ReadAllBytes($inflightOutputFile)
+    if ($Offset -le 0) { return [Text.UTF8Encoding]::new($false).GetString($bytes) }
+    if ($Offset -ge $bytes.Length) { return '' }
+    return [Text.UTF8Encoding]::new($false).GetString($bytes, [int]$Offset, ($bytes.Length - [int]$Offset))
+  } catch {
+    return ''
+  }
+}
+
 # --- 4. run ---------------------------------------------------------------------
 $exeCmd = Get-Command $exe -ErrorAction SilentlyContinue
 if (-not $exeCmd) {
@@ -785,7 +995,7 @@ try {
   }
   $outWriter = [System.IO.StreamWriter]::new($inflightOutputFile, $false, [Text.UTF8Encoding]::new($false))
   $outWriter.AutoFlush = $true
-  $outWriter.WriteLine('SPAWN_INFLIGHT attempt=' + $inflightAttemptId + ' stage=' + $Stage + ' sid=' + $requestedSessionId + ' runtime=' + $Runtime + ' started_at=' + (Get-Date).ToString('o'))
+  $outWriter.WriteLine('SPAWN_INFLIGHT attempt=' + $inflightAttemptId + ' stage=' + $resolvedStage + ' sid=' + $requestedSessionId + ' runtime=' + $Runtime + ' started_at=' + (Get-Date).ToString('o'))
   $outWriter.WriteLine('SPAWN_COMMAND ' + $exe + ' ' + ($display -join ' '))
   # The writer is closed here: from now on the evidence file is written with a
   # raw byte copy of what the child wrote, and two writers on one file would
@@ -803,104 +1013,172 @@ try {
 # (the cc-haha sidecar does) never ends that way: the driver waits for an EOF
 # that never comes. The driver owns the child process now, so the run ends when
 # the child ends, and the bytes the child already wrote are collected after it.
+#
+# The run is a LOOP and not a straight line: a five hour quota block is worth
+# waiting out (R6), and a retry is a second execution of the SAME child
+# command. There is one run block, not two copies of it.
 $tmpOut49 = $inflightOutputFile + '.stdout.tmp'
 $tmpErr49 = $inflightOutputFile + '.stderr.tmp'
-$childProc = $null
+$startArgs49 = Format-CommandLine49 $cmdArgs
+$quotaAttemptNo = 0
+$quotaRetryIndex = 0
+$quotaClass49 = 'none'
 $runExit = -1
 $endReason49 = 'process_exit'
 $turnSignal49 = ''
 $childExited49 = $false
-$lastData49 = Get-Date
-$outOffset49 = 0L
-$errOffset49 = 0L
-$startArgs49 = Format-CommandLine49 $cmdArgs
-try {
-  Set-Location -LiteralPath $WorkspaceDir
-  $childProc = Start-Process -FilePath $exeCmd.Source -ArgumentList @($startArgs49) -NoNewWindow -PassThru `
-      -RedirectStandardOutput $tmpOut49 -RedirectStandardError $tmpErr49 -WorkingDirectory $WorkspaceDir
-  Say ("SPAWN_CHILD_STARTED pid=" + $childProc.Id + " exe=" + $exeCmd.Source + " args=" + $startArgs49)
-  # The pids go into the attempt RIGHT NOW (B49): the gate needs them to tell a
-  # dead attempt from a quiet one.
-  Record-AttemptChildPid ([int]$childProc.Id)
-  $dest49 = $null
-  try {
-    $dest49 = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-    while ($true) {
-      $newOut49 = Copy-AppendedBytes49 $tmpOut49 $outOffset49 $dest49
-      $newErr49 = Copy-AppendedBytes49 $tmpErr49 $errOffset49 $dest49
-      if ($newOut49 -ne $outOffset49 -or $newErr49 -ne $errOffset49) {
-        $outOffset49 = $newOut49
-        $errOffset49 = $newErr49
-        $lastData49 = Get-Date
-      }
-      if (-not $childExited49) {
-        try { $childExited49 = $childProc.HasExited } catch { $childExited49 = $false }
-      }
-      # The runtime may finish its turn and stay alive: the cc-haha sidecar
-      # waits for the next link to be started. The runtime says when its turn
-      # is over (B49), and that is the signal the driver waits for.
-      if ($turnSignal49 -eq '') {
-        $sigOut49 = Find-TurnSignal49 $tmpOut49
-        if ($sigOut49 -eq '') { $sigOut49 = Find-TurnSignal49 $tmpErr49 }
-        if ($sigOut49 -ne '') { $turnSignal49 = $sigOut49 }
-      }
-      if ($turnSignal49 -ne '') { $endReason49 = 'runtime_turn_signal'; break }
-      if ($childExited49) {
-        # The child is gone and the bytes it wrote are already in the file. A
-        # short quiet grace collects the last of them without waiting for an
-        # EOF that a grandchild may still hold.
-        $idle49 = ((Get-Date) - $lastData49).TotalSeconds
-        if ($idle49 -ge 3) { break }
-      }
-      Start-Sleep -Milliseconds 100
-    }
-  } finally {
-    if ($null -ne $dest49) { try { $dest49.Dispose() } catch { } }
-  }
-  # The child may still be alive after its turn is over. It gets a moment to
-  # leave on its own; then the chain goes on without it, because the turn is
-  # done and the runtime is only lingering.
-  if (-not $childExited49) {
-    try { [void]$childProc.WaitForExit(3000) } catch { }
-    try { $childExited49 = $childProc.HasExited } catch { $childExited49 = $false }
-  }
-  if ($childExited49) {
-    try { $runExit = $childProc.ExitCode } catch { $runExit = -1 }
-  } else {
-    $runExit = 0
-    Say ("WARN reason=runtime_still_alive_after_the_turn pid=" + $childProc.Id + " action=the_turn_is_done_the_chain_goes_on")
-  }
-} catch {
-  if ($null -ne $outWriter) { try { $outWriter.WriteLine('SPAWN_ERROR ' + $_.Exception.Message) } catch { } }
-  Release-PreAdoptedLock
-  Close-Attempt 'failed'
-  Clear-EphemeralProject
-  Say ("FAIL reason=runtime_run_threw exe=" + $exe + " error=" + $_.Exception.Message)
-  exit 3
-} finally {
-  Set-Location -LiteralPath $prevCwd
-}
-# The end marker goes into the evidence file as well: it is what tells the gate
-# that the attempt is over.
-try {
-  $endLine49 = 'SPAWN_EXIT code=' + $runExit + ' ended_at=' + (Get-Date).ToString('o') + ' reason=' + $endReason49 + ' turn_signal=' + $turnSignal49
-  $endBytes49 = [Text.UTF8Encoding]::new($false).GetBytes($endLine49 + "`n")
-  $endStream49 = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-  try { $endStream49.Write($endBytes49, 0, $endBytes49.Length); $endStream49.Flush() } finally { $endStream49.Dispose() }
-} catch {
-  Say ("WARN reason=end_marker_not_written error=" + $_.Exception.Message)
-}
-Say ("SPAWN_RUN_ENDED exit=" + $runExit + " reason=" + $endReason49 + " turn_signal=" + $turnSignal49)
-Clear-EphemeralProject
 $outText = ''
+# The number of bytes the evidence file holds. It is the size the heartbeat
+# reports, and the offset the quota of an attempt is read from.
+$bytesInFile49 = 0
 try {
   if (Test-Path -LiteralPath $inflightOutputFile -PathType Leaf) {
-    $outText = [IO.File]::ReadAllText($inflightOutputFile, [Text.UTF8Encoding]::new($false))
+    $bytesInFile49 = (Get-Item -LiteralPath $inflightOutputFile).Length
   }
 } catch {
-  $outText = ''
+  $bytesInFile49 = 0
 }
-$outLines = @($outText -split "`r?`n")
+while ($true) {
+  $quotaAttemptNo++
+  $childProc = $null
+  $runExit = -1
+  $endReason49 = 'process_exit'
+  $turnSignal49 = ''
+  $childExited49 = $false
+  $lastData49 = Get-Date
+  $outOffset49 = 0L
+  $errOffset49 = 0L
+  $runStarted49 = Get-Date
+  $lastHeartbeat49 = $runStarted49
+  # Every attempt starts from empty temporary files: the second attempt of a
+  # five hour block must not read the bytes of the first one.
+  foreach ($tmpFile49 in @($tmpOut49, $tmpErr49)) {
+    try { if (Test-Path -LiteralPath $tmpFile49) { Remove-Item -LiteralPath $tmpFile49 -Force } } catch { }
+  }
+  $attemptStart49 = $bytesInFile49
+  try {
+    Set-Location -LiteralPath $WorkspaceDir
+    $childProc = Start-Process -FilePath $exeCmd.Source -ArgumentList @($startArgs49) -NoNewWindow -PassThru `
+        -RedirectStandardOutput $tmpOut49 -RedirectStandardError $tmpErr49 -WorkingDirectory $WorkspaceDir
+    Say ("SPAWN_CHILD_STARTED pid=" + $childProc.Id + " exe=" + $exeCmd.Source + " args=" + $startArgs49)
+    # The pids go into the attempt RIGHT NOW (B49): the gate needs them to tell a
+    # dead attempt from a quiet one.
+    Record-AttemptChildPid ([int]$childProc.Id)
+    $dest49 = $null
+    try {
+      $dest49 = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+      while ($true) {
+        $newOut49 = Copy-AppendedBytes49 $tmpOut49 $outOffset49 $dest49
+        $newErr49 = Copy-AppendedBytes49 $tmpErr49 $errOffset49 $dest49
+        $deltaOut49 = $newOut49 - $outOffset49
+        $deltaErr49 = $newErr49 - $errOffset49
+        if ($deltaOut49 -ne 0 -or $deltaErr49 -ne 0) {
+          $outOffset49 = $newOut49
+          $errOffset49 = $newErr49
+          $bytesInFile49 += $deltaOut49 + $deltaErr49
+          $lastData49 = Get-Date
+        }
+        # The heartbeat (R2). A runtime that holds its output back until the
+        # end leaves the evidence file untouched, and a file that does not
+        # grow cannot tell a live link from a stuck one. The line goes into
+        # the same file as the output of the child and is flushed at once.
+        if ($HeartbeatSec -gt 0) {
+          $nowHb49 = Get-Date
+          if (($nowHb49 - $lastHeartbeat49).TotalSeconds -ge $HeartbeatSec) {
+            $hbLine49 = 'SPAWN_HEARTBEAT attempt=' + $inflightAttemptId + ' stage=' + $resolvedStage + ' sid=' + $requestedSessionId + ' elapsed_s=' + [int](($nowHb49 - $runStarted49).TotalSeconds) + ' bytes=' + $bytesInFile49
+            $hbBytes49 = [Text.UTF8Encoding]::new($false).GetBytes($hbLine49 + "`n")
+            try {
+              $dest49.Write($hbBytes49, 0, $hbBytes49.Length)
+              $dest49.Flush()
+              $bytesInFile49 += $hbBytes49.Length
+            } catch { }
+            Say $hbLine49
+            $lastHeartbeat49 = $nowHb49
+          }
+        }
+        if (-not $childExited49) {
+          try { $childExited49 = $childProc.HasExited } catch { $childExited49 = $false }
+        }
+        # The runtime may finish its turn and stay alive: the cc-haha sidecar
+        # waits for the next link to be started. The runtime says when its turn
+        # is over (B49), and that is the signal the driver waits for.
+        if ($turnSignal49 -eq '') {
+          $sigOut49 = Find-TurnSignal49 $tmpOut49
+          if ($sigOut49 -eq '') { $sigOut49 = Find-TurnSignal49 $tmpErr49 }
+          if ($sigOut49 -ne '') { $turnSignal49 = $sigOut49 }
+        }
+        if ($turnSignal49 -ne '') { $endReason49 = 'runtime_turn_signal'; break }
+        if ($childExited49) {
+          # The child is gone and the bytes it wrote are already in the file. A
+          # short quiet grace collects the last of them without waiting for an
+          # EOF that a grandchild may still hold.
+          $idle49 = ((Get-Date) - $lastData49).TotalSeconds
+          if ($idle49 -ge 3) { break }
+        }
+        Start-Sleep -Milliseconds 100
+      }
+    } finally {
+      if ($null -ne $dest49) { try { $dest49.Dispose() } catch { } }
+    }
+    # The child may still be alive after its turn is over. It gets a moment to
+    # leave on its own; then the chain goes on without it, because the turn is
+    # done and the runtime is only lingering.
+    if (-not $childExited49) {
+      try { [void]$childProc.WaitForExit(3000) } catch { }
+      try { $childExited49 = $childProc.HasExited } catch { $childExited49 = $false }
+    }
+    if ($childExited49) {
+      try { $runExit = $childProc.ExitCode } catch { $runExit = -1 }
+    } else {
+      $runExit = 0
+      Say ("WARN reason=runtime_still_alive_after_the_turn pid=" + $childProc.Id + " action=the_turn_is_done_the_chain_goes_on")
+    }
+  } catch {
+    if ($null -ne $outWriter) { try { $outWriter.WriteLine('SPAWN_ERROR ' + $_.Exception.Message) } catch { } }
+    Release-PreAdoptedLock
+    Close-Attempt 'failed'
+    Clear-EphemeralProject
+    Say ("FAIL reason=runtime_run_threw exe=" + $exe + " error=" + $_.Exception.Message)
+    exit 3
+  } finally {
+    Set-Location -LiteralPath $prevCwd
+  }
+  # The end marker goes into the evidence file as well: it is what tells the gate
+  # that the attempt is over.
+  try {
+    $endLine49 = 'SPAWN_EXIT code=' + $runExit + ' ended_at=' + (Get-Date).ToString('o') + ' reason=' + $endReason49 + ' turn_signal=' + $turnSignal49
+    $endBytes49 = [Text.UTF8Encoding]::new($false).GetBytes($endLine49 + "`n")
+    $endStream49 = [System.IO.File]::Open($inflightOutputFile, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+    try { $endStream49.Write($endBytes49, 0, $endBytes49.Length); $endStream49.Flush() } finally { $endStream49.Dispose() }
+    $bytesInFile49 += $endBytes49.Length
+  } catch {
+    Say ("WARN reason=end_marker_not_written error=" + $_.Exception.Message)
+  }
+  Say ("SPAWN_RUN_ENDED exit=" + $runExit + " reason=" + $endReason49 + " turn_signal=" + $turnSignal49)
+  $outText = ''
+  try {
+    if (Test-Path -LiteralPath $inflightOutputFile -PathType Leaf) {
+      $outText = [IO.File]::ReadAllText($inflightOutputFile, [Text.UTF8Encoding]::new($false))
+    }
+  } catch {
+    $outText = ''
+  }
+  $outLines = @($outText -split "`r?`n")
+  # The quota of the provider (R6). A five hour block is waited out, a daily
+  # or a weekly quota is not: it needs a human.
+  $quotaClass49 = Get-QuotaClass49 (Get-EvidenceTextFrom49 $attemptStart49)
+  if (($quotaClass49 -eq 'block_5h') -and ($quotaRetryIndex -lt $MaxQuotaRetries)) {
+    $waitSec49 = Get-QuotaWaitSeconds $quotaRetryIndex
+    $quotaRetryIndex++
+    $quotaLine49 = 'SPAWN_QUOTA class=block_5h action=backoff attempt=' + $quotaAttemptNo + ' wait_s=' + $waitSec49
+    Say $quotaLine49
+    $bytesInFile49 += (Append-EvidenceLine49 $quotaLine49)
+    Start-Sleep -Seconds $waitSec49
+    continue
+  }
+  break
+}
+Clear-EphemeralProject
 
 # The raw runtime output is on disk already: it was streamed into the evidence
 # file while the child ran. Without it a link that did nothing is
@@ -915,6 +1193,25 @@ try {
   }
 } catch {
   Say ("WARN reason=output_not_written error=" + $_.Exception.Message)
+}
+
+# The quota of the provider (R6). A daily or a weekly quota is never waited
+# out: it needs a human, and a chain that keeps trying burns the key. A five
+# hour block was already waited out by the retries of the run.
+if ($quotaClass49 -eq 'period' -or $quotaClass49 -eq 'unknown') {
+  $quotaNote49 = 'SPAWN_QUOTA class=' + $quotaClass49 + ' action=human_required attempt=' + $quotaAttemptNo
+  Say $quotaNote49
+  Append-EvidenceLine49 $quotaNote49
+  Release-PreAdoptedLock
+  Close-Attempt 'failed'
+  Say ("FAIL reason=quota_exhausted class=" + $quotaClass49 + " hint=a_daily_or_weekly_quota_needs_a_human_decision")
+  exit 3
+}
+if ($quotaClass49 -eq 'block_5h') {
+  Release-PreAdoptedLock
+  Close-Attempt 'failed'
+  Say ("FAIL reason=quota_exhausted class=block_5h retries=" + $quotaRetryIndex)
+  exit 3
 }
 
 if ($runExit -ne 0) {

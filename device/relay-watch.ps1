@@ -41,7 +41,10 @@
   over and the spawn driver started again. Auto respawn is off by default: the
   project rule is "rather blocked than two writers".
 
-  -Once is read only: it reports one state and writes nothing.
+  -Once is read only: it reports one state and writes no log, no state file and
+  no watch lock. The one write it does is the heartbeat of a live attempt into
+  the in-flight ledger (R3), because that heartbeat is what tells a running
+  attempt from a stuck one.
 
 .EXAMPLE
   pwsh -NoProfile -File docs/relay/relay-watch.ps1 -Once
@@ -101,6 +104,11 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) { $RepoRoot = Resolve-RepoRoot -Sta
 $repoRootResolved = (Resolve-Path -LiteralPath $RepoRoot).Path
 $relayDir = Join-Path $repoRootResolved 'docs\relay'
 $lockScript = Join-Path $here 'relay-lock.ps1'
+# The lock gate is always called with an absolute path (B50): the watcher runs
+# with a working directory that is not the repository root, and a relative path
+# would be resolved against the wrong directory.
+$lockScriptAbs = $lockScript
+try { $lockScriptAbs = (Resolve-Path -LiteralPath $lockScript).Path } catch { }
 $ledgerScript = Join-Path $here 'relay-ledger.ps1'
 if ([string]::IsNullOrWhiteSpace($LockPath)) { $LockPath = Join-Path $relayDir '.relay.lock' }
 $lockDir = Split-Path -Parent $LockPath
@@ -394,6 +402,51 @@ function Invoke-AutoRespawn {
   }
 }
 
+# The attempt of the current stage that the gate calls alive. The gate already
+# made the verdict (live means: the runtime or the driver process is there, or
+# the output file moved recently); the watcher only reads the attempt id out
+# of that verdict, it does not judge the liveness a second time.
+function Get-GateLiveAttemptId {
+  param([string]$GateText)
+  if ([string]::IsNullOrWhiteSpace($GateText)) { return '' }
+  foreach ($line in @($GateText -split "`n")) {
+    if ([string]$line -notmatch 'SPAWN_REFUSED') { continue }
+    $m = [regex]::Match([string]$line, 'attempt=(\S+)')
+    if (-not $m.Success) { continue }
+    return $m.Groups[1].Value
+  }
+  return ''
+}
+
+# The heartbeat of a live attempt (R3). The watchdog is the only thing that
+# knows the attempt is alive between two polls, so it writes the beat back
+# into the attempt. Without that a running attempt and a stuck attempt look
+# the same in the ledger: the state says starting in both cases.
+# The beat is best effort: a gate that refuses it warns and the poll goes on,
+# a heartbeat must never stop the watcher.
+# The lock gate is called with an absolute path (B50): the watcher runs with a
+# working directory that is not the repository root.
+function Write-AttemptHeartbeat {
+  param([string]$GateText, [int]$StageNo)
+  $attemptId = Get-GateLiveAttemptId -GateText $GateText
+  if ([string]::IsNullOrWhiteSpace($attemptId)) { return }
+  $beat = Invoke-Script -Script $lockScriptAbs -ScriptArgs @('-Action', 'inflight-beat', '-AttemptId', $attemptId)
+  if ($beat.Code -ne 0) {
+    Write-WatchLine ('WATCH_HEARTBEAT_FAILED attempt=' + $attemptId + ' exit=' + $beat.Code + ' detail=' + (Get-GateDetail49 -Text $beat.Text))
+    return
+  }
+  $beats = '-'
+  $stage = $StageNo
+  foreach ($line in @($beat.Text -split "`n")) {
+    if ([string]$line -notmatch 'SPAWN_INFLIGHT_BEAT') { continue }
+    $m = [regex]::Match([string]$line, 'beats=(\d+)')
+    if ($m.Success) { $beats = $m.Groups[1].Value }
+    $s = [regex]::Match([string]$line, 'stage=(\d+)')
+    if ($s.Success) { $stage = [int]$s.Groups[1].Value }
+  }
+  Write-WatchLine ('WATCH_HEARTBEAT attempt=' + $attemptId + ' stage=' + $stage + ' beats=' + $beats)
+}
+
 # --- setup ---------------------------------------------------------------------
 if (-not (Test-Path -LiteralPath $lockScript -PathType Leaf)) {
   Write-Host ('WATCH_SETUP_FAIL reason=lock_script_missing path=' + $lockScript)
@@ -533,6 +586,16 @@ try {
       ' holder=' + $sessionId + ' gate=' + $gateCode + ' reason=' + $reason +
       ' dead_streak=' + $deadStreak + ' respawn_count=' + $respawnCount +
       ' chain_age_s=' + $chainAge49 + ' chain_max_s=' + $ChainMaxSeconds)
+
+    # The heartbeat of a live attempt (R3). The gate already said the attempt
+    # of this stage is alive; the watchdog writes that fact back into the
+    # attempt, so the ledger tells a running attempt from a stuck one. The
+    # verdict itself is not changed here: the gate made it, the watcher only
+    # repeats it. A quiet attempt (the gate says suspect) and a dead one get no
+    # beat, because a beat must not turn a quiet attempt into a running one.
+    if ($null -ne $gate -and [string]$gate.Text -match 'SPAWN_REFUSED') {
+      Write-AttemptHeartbeat -GateText $gate.Text -StageNo $stageNo
+    }
 
     if (-not $Once) {
       try {

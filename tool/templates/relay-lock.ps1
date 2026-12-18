@@ -68,7 +68,7 @@
 #>
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('acquire', 'renew', 'release', 'status', 'adopt', 'prespawn', 'verify', 'stop-mark', 'stop-clear', 'job-register', 'job-clear', 'gate-status', 'inflight-check', 'inflight-claim', 'inflight-record', 'inflight-clear')]
+  [ValidateSet('acquire', 'renew', 'release', 'status', 'adopt', 'prespawn', 'verify', 'stop-mark', 'stop-clear', 'job-register', 'job-clear', 'gate-status', 'inflight-check', 'inflight-claim', 'inflight-record', 'inflight-beat', 'inflight-clear')]
   [string]$Action,
 
   [string]$SessionId = '',
@@ -88,10 +88,11 @@ param(
   [int]$DriverPid = 0,
   [string]$Note = '',
   # In-flight bookkeeping (B43). The attempt id names one recorded attempt of
-  # one stage, the state is starting/finished/failed/cleared (there is NO
-  # running state: starting covers the whole in-flight period and the terminal
-  # state is written once) and the output file is the evidence that the attempt
-  # is still alive.
+  # one stage, the state is starting/running/finished/failed/cleared (R3: the
+  # state starting is what the claim writes, the state running is what a
+  # heartbeat turns it into, and the terminal state is written once) and the
+  # output file is the evidence that the attempt is still alive. The heartbeat
+  # fields (last_beat_at, beats) tell a running attempt from a stuck one.
   [string]$AttemptId = '',
   [string]$State = '',
   [string]$OutputFile = '',
@@ -304,6 +305,57 @@ function Get-AttemptStage([object]$Attempt) {
   $v = 0
   if ([int]::TryParse([string]$Attempt.stage, [ref]$v)) { return $v }
   return 0
+}
+
+# The heartbeat of an attempt (R3). The state machine used to have only
+# starting and the terminal states, so a reader could not tell a running
+# attempt from a stuck one. The beat closes that gap: last_beat_at says when
+# the attempt was last seen alive and beats counts how often that happened.
+function Get-AttemptBeatStamp {
+  param($Attempt)
+  if ($null -eq $Attempt) { return '' }
+  $raw = ''
+  try { $raw = [string]$Attempt.last_beat_at } catch { $raw = '' }
+  if ([string]::IsNullOrWhiteSpace($raw)) { return '' }
+  # A stamp that came back from the json file is a DateTime, and a DateTime
+  # prints in the shape of the machine. The reader wants the same ISO shape the
+  # writer used, so the stamp goes back to ISO here.
+  $value = $null
+  try { $value = $Attempt.last_beat_at } catch { $value = $null }
+  if ($value -is [datetime]) {
+    try { return ([datetimeoffset]$value).ToString('o') } catch { }
+  }
+  return $raw
+}
+
+function Get-AttemptBeatCount {
+  param($Attempt)
+  if ($null -eq $Attempt) { return 0 }
+  $v = 0
+  if (-not [int]::TryParse([string]$Attempt.beats, [ref]$v)) { return 0 }
+  return $v
+}
+
+# The age of the last beat in seconds. A missing or unreadable beat is -1, so
+# a reader never mistakes "no beat at all" for "a beat just now".
+function Get-AttemptBeatAge {
+  param($Attempt, [DateTimeOffset]$Now)
+  $stamp = Get-AttemptBeatStamp -Attempt $Attempt
+  if ([string]::IsNullOrWhiteSpace($stamp)) { return -1 }
+  $parsed = [DateTimeOffset]::MinValue
+  if (-not [DateTimeOffset]::TryParse($stamp, [ref]$parsed)) { return -1 }
+  $age = ($Now - $parsed).TotalSeconds
+  if ($age -lt 0) { return 0 }
+  return [int]$age
+}
+
+# The two heartbeat fields as they are printed by the gate. The existing
+# fields of the line stay exactly where they were; these two are appended.
+function Get-AttemptBeatFields {
+  param($Attempt, [DateTimeOffset]$Now)
+  $stamp = Get-AttemptBeatStamp -Attempt $Attempt
+  $shown = if ([string]::IsNullOrWhiteSpace($stamp)) { '-' } else { $stamp }
+  return ('last_beat_at=' + $shown + ' beat_age_s=' + (Get-AttemptBeatAge -Attempt $Attempt -Now $Now))
 }
 
 # The liveness of an attempt has three states (B46).
@@ -741,17 +793,20 @@ switch ($Action) {
     $doc = Get-InflightDoc
     $hit = Find-BlockingAttempt -Doc $doc -StageNo $Stage -Session $SessionId
     if ($null -eq $hit) {
-      Write-Host "SPAWN_INFLIGHT none stage=$Stage sid=$SessionId path=$inflightPath"
+      Write-Host "SPAWN_INFLIGHT none stage=$Stage sid=$SessionId path=$inflightPath last_beat_at=- beat_age_s=-1"
       exit 0
     }
+    # The heartbeat fields are appended to the line, the existing fields keep
+    # their name and their place (R3).
+    $beatFields = Get-AttemptBeatFields -Attempt $hit -Now $now
     $liveness = Get-AttemptLiveness -Attempt $hit -Now $now
     if ($liveness -eq 'live') {
       $why = Get-BlockingReason -Attempt $hit -StageNo $Stage -Session $SessionId
-      Write-Host "SPAWN_REFUSED reason=$why stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at)"
+      Write-Host "SPAWN_REFUSED reason=$why stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at) $beatFields"
       exit 5
     }
     if ($liveness -eq 'suspect') {
-      Write-Host "SPAWN_INFLIGHT suspect stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at) hint=the_attempt_is_quiet_but_not_proven_dead_a_human_decides"
+      Write-Host "SPAWN_INFLIGHT suspect stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) started_at=$([string]$hit.started_at) hint=the_attempt_is_quiet_but_not_proven_dead_a_human_decides $beatFields"
       exit 5
     }
     # The check only reports, it never changes data (B49). The death proof is
@@ -759,10 +814,10 @@ switch ($Action) {
     # over on its own or a human has to clear it.
     $proof49 = Get-AttemptDeathProof -Attempt $hit
     if ($proof49 -ne '') {
-      Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) reason=$proof49 hint=the_previous_attempt_is_provably_dead_an_inflight_claim_takes_the_stage_over"
+      Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) reason=$proof49 hint=the_previous_attempt_is_provably_dead_an_inflight_claim_takes_the_stage_over $beatFields"
       exit 3
     }
-    Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) reason=no_death_proof hint=the_previous_attempt_is_not_alive_but_it_was_not_closed_clear_it_with_-Action_inflight-clear"
+    Write-Host "SPAWN_INFLIGHT stale stage=$(Get-AttemptStage $hit) sid=$([string]$hit.session_id) pid=$([string]$hit.pid) driver_pid=$([string]$hit.driver_pid) attempt=$([string]$hit.attempt_id) state=$([string]$hit.state) reason=no_death_proof hint=the_previous_attempt_is_not_alive_but_it_was_not_closed_clear_it_with_-Action_inflight-clear $beatFields"
     exit 3
   }
 
@@ -838,6 +893,10 @@ switch ($Action) {
           model       = $Model
           output_file = $OutputFile
           ended_by    = ''
+          # The heartbeat of the attempt (R3). A claimed attempt has not
+          # beaten yet: the stamp is empty and the counter is zero.
+          last_beat_at = ''
+          beats        = 0
         }
         $doc.attempts = @($doc.attempts) + $attempt
         if (@($doc.attempts).Count -gt 100) {
@@ -864,7 +923,7 @@ switch ($Action) {
       if ($null -eq $a) { continue }
       if (-not [string]::IsNullOrWhiteSpace($AttemptId)) {
         if ([string]$a.attempt_id -eq $AttemptId) { $target = $a; break }
-      } elseif ((-not [string]::IsNullOrWhiteSpace($SessionId)) -and ([string]$a.session_id -eq $SessionId) -and ([string]$a.state -eq 'starting')) {
+      } elseif ((-not [string]::IsNullOrWhiteSpace($SessionId)) -and ([string]$a.session_id -eq $SessionId) -and (([string]$a.state -eq 'starting') -or ([string]$a.state -eq 'running'))) {
         $target = $a
       }
     }
@@ -881,12 +940,51 @@ switch ($Action) {
       $target | Add-Member -NotePropertyName driver_pid -NotePropertyValue $DriverPid -Force
     }
     if (-not [string]::IsNullOrWhiteSpace($OutputFile)) { $target.output_file = $OutputFile }
+    # A record that says running is a heartbeat too (R3): the stamp of the last
+    # beat moves, so a reader can tell a running attempt from a quiet one.
+    if ($State -eq 'running') {
+      $target | Add-Member -NotePropertyName last_beat_at -NotePropertyValue $now.ToString('o') -Force
+    }
     if ($State -eq 'finished' -or $State -eq 'failed' -or $State -eq 'cleared') {
       $target.ended_at = $now.ToString('o')
       $target.ended_by = $SessionId
     }
     Save-InflightDoc -Doc $doc
     Write-Host "SPAWN_INFLIGHT_RECORDED attempt=$([string]$target.attempt_id) stage=$(Get-AttemptStage $target) state=$([string]$target.state) pid=$([string]$target.pid) driver_pid=$([string]$target.driver_pid)"
+    exit 0
+  }
+
+  'inflight-beat' {
+    # The heartbeat of a live attempt (R3). The state machine used to have only
+    # starting and the terminal states, so nothing could tell a running attempt
+    # from a stuck one. A beat says: this attempt is alive right now.
+    $doc = Get-InflightDoc
+    $target = $null
+    foreach ($a in @($doc.attempts)) {
+      if ($null -eq $a) { continue }
+      if (-not [string]::IsNullOrWhiteSpace($AttemptId)) {
+        if ([string]$a.attempt_id -eq $AttemptId) { $target = $a; break }
+      } elseif ((-not [string]::IsNullOrWhiteSpace($SessionId)) -and ([string]$a.session_id -eq $SessionId) -and (([string]$a.state -eq 'starting') -or ([string]$a.state -eq 'running'))) {
+        $target = $a
+      }
+    }
+    if ($null -eq $target) {
+      Write-Host "SPAWN_INFLIGHT_NOT_FOUND attempt=$AttemptId sid=$SessionId path=$inflightPath"
+      exit 3
+    }
+    $beats = (Get-AttemptBeatCount -Attempt $target) + 1
+    $stamp = $now.ToString('o')
+    # Add-Member, not a plain assignment (B49): an attempt that an older kit
+    # wrote has neither last_beat_at nor beats, and assigning to a property
+    # that a record read back from JSON does not carry is an error.
+    $target | Add-Member -NotePropertyName last_beat_at -NotePropertyValue $stamp -Force
+    $target | Add-Member -NotePropertyName beats -NotePropertyValue $beats -Force
+    # A beat turns an attempt that was still starting into a running one.
+    if ([string]$target.state -eq 'starting') {
+      $target | Add-Member -NotePropertyName state -NotePropertyValue 'running' -Force
+    }
+    Save-InflightDoc -Doc $doc
+    Write-Host "SPAWN_INFLIGHT_BEAT attempt=$([string]$target.attempt_id) stage=$(Get-AttemptStage $target) state=$([string]$target.state) beats=$beats last_beat_at=$stamp"
     exit 0
   }
 

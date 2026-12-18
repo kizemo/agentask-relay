@@ -921,3 +921,69 @@ doctor 与看门狗**都不自造活判据** —— 活判据只有一份，在 
 5. **doctor 复核**：`stage_session_mismatch` 必须为 0 才算重启完成。
 6. **notes_append** 记一句「attempt 1 因 429 中止、attempt 2 换 id」—— 死 attempt 留在 `sessions[]` 轨迹里，
    不许抹掉。
+
+### 19. 2026-12-18 增补：完成侧回报、attempt 心跳、额度退避、provider 一致性、装置校验和升级
+
+本节对应移交单 `handoff-2026-12-18.md` 的 R1 / R3 / R6 / R7 / R8。凡是改了装置语义，必须同时落进
+`protocol\AGENT-RELAY.md`（本文件）与 `tool\templates\AGENT-RELAY.md`（安装器真正装出去的那份），两份逐字一致。
+
+#### 19.1 完成侧回报通道（R1）
+
+链跑完时如果没人知道，这件事就是白跑。本节把「链在跑 / 跑完了 / 卡住了」变成**读一次就知道**的事实。
+
+- 装置新增一件：`docs\relay\relay-notify.ps1`（真源在 `device\`，镜像在 `tool\templates\`，两者逐字一致）。
+- 起环成功后 `start-relay.ps1` **自动拉起**它（分离后台进程，`-Action watch -IntervalSec 20 -MaxMinutes 240`）；
+  干跑（`-DryRun`）不拉起。播报器缺失只 WARN，不阻断起链。
+- 每次轮询都重写 `docs\relay\chain-status.json`：链状态 / 当前环 / 末次 attempt（状态、起止、心跳）/ 各环产物（最近 12 份）/ 人工项清单。
+  ⇒ 链在飞时也随时可读，不必等链结束。
+- 状态迁移到 `done` / `blocked` 的那一刻（**不需要任何人在场**）自动做四件事：
+  1. 向 handoff **追加**一段 `RELAY-STATUS-BEGIN` … `RELAY-STATUS-END`（append-only，绝不改人工写的内容）；
+  2. 向 prompt 追加状态段（不存在则新建指针文件）；
+  3. 写 `docs\relay\CHAIN-RESULT.md`（机器生成的收官摘要）；
+  4. 发一条桌面通知（best-effort，失败不阻塞）。
+- 幂等：同一个状态只回报一次（靠 handoff 里的标记段判定），重复执行不会把 handoff 撑成两倍。
+- 人工随时可单查一次：`pwsh -NoProfile -File docs\relay\relay-notify.ps1 -Action status` ⇒ 打印一行
+  `CHAIN_STATUS status=… stage=…/… attempt=… state=…`。
+
+#### 19.2 attempt 状态机与心跳（R3）
+
+「在跑」和「卡住」必须分得开，否则看门狗只能靠猜。
+
+- attempt 新增三个字段：`state=running`、`last_beat_at`、`beats`。**claim 出来的初值仍是 `starting`**（既有语义不动），
+  第一次心跳把它翻成 `running`。
+- `relay-lock.ps1 -Action inflight-beat` 续心跳（`last_beat_at` + `beats`）；
+  看门狗每轮对**活着的** attempt 回写一次（**必须用绝对路径**调锁脚本 —— 看门狗的 CWD 不保证是仓库根）。
+- `inflight-check` 的输出行追加 `last_beat_at=` 与 `beat_age_s=`，既有字段一个不改。
+
+#### 19.3 429 与额度（R6）
+
+429 不是「链接失败」，是「额度用完了」。两者必须分开，否则一次额度事故就打死整条链。
+
+- 驱动把 429 分三类：
+  - `block_5h`：**5 小时额度块**，可等块末重置 ⇒ 退避重试，等待 `min(base × 2^n, cap)`，base 默认 60 s、cap 默认 1800 s、默认重试 2 次；
+  - `period`：**日 / 周 / 月额度**，等不出来 ⇒ 停链并留证，等人工决定；
+  - `unknown`：分类不出来 ⇒ 按 `period` 处理（宁可停链，也不盲重试）。
+- base / cap 可用环境变量 `RELAY_QUOTA_BASE_SEC` / `RELAY_QUOTA_CAP_SEC` 覆盖（自测把等待压到 1 s）。
+- 纯诊断入口：`relay-spawn.ps1 -QuotaProbe <file>` 只做分类并打印 `QUOTA_CLASS class=…`，**不起进程、不碰锁、不写台账**。
+
+#### 19.4 provider 一致性（R7）
+
+同名同 URL 只有 key 不同的 provider 会**串额度池**（一个 5 小时块、一个周额度）。链必须跑在主会话那个 provider 上。
+
+- 起环前读 cc-haha 的 `providers.json`（`$env:CLAUDE_CONFIG_DIR\cc-haha\providers.json`，其次 profile 下的 `.claude\cc-haha\providers.json`），
+  按 `activeId` 取当前 provider。
+- `-ExpectedProviderId` / `-ExpectedProviderName` 与当前 provider 不一致 ⇒ `FAIL reason=provider_mismatch` **exit 2**，
+  且必须发生在**任何子进程启动之前**。
+- `-Model providerId/modelId` 形式：providerId ≠ activeId ⇒ `FAIL reason=provider_not_active` exit 2（sidecar 只能用 activeId）。
+- 没有期望值时只 WARN（`WARN reason=provider_unverified`），**不阻断**起链 —— 装置不知道主会话用哪个 provider，不该猜。
+- 任何输出**绝不打印 apiKey**。
+
+#### 19.5 装置校验和与升级（R8）
+
+下游项目里的 `docs\relay\*.ps1` 会比上游旧（实测有一份看门狗落后了一整版）。升级不能靠覆盖，要靠校验和。
+
+- 安装器把每件装置文件的 **sha256 + 字节数**写进 `docs\relay\relay-runtime.json` 的 `devices` 映射。
+- 再次安装时：本地文件 sha **等于**上次记录的 sha ⇒ 本地没被改过 ⇒ 用新模板覆盖升级（`UPGRADE file=… old_sha16=… new_sha16=…`）；
+  不相等（或没有记录）⇒ **保留本地文件**（`KEEP_LOCAL file=…`，进安装报告的 warn 列表），**绝不静默覆盖**。
+- 起环前启动器逐件比对：漂移 ⇒ `WARN reason=device_drift file=… expected_sha16=… actual_sha16=…`；
+  加 `-StrictDevice` 时改为 `FAIL reason=device_drift` **exit 2**。

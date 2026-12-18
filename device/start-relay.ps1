@@ -103,7 +103,17 @@ param(
   # parent hosting: links run in the parent project directory, so the prompt
   # switches every path it hands out to an absolute one. This is an explicit
   # declaration, never an automatic fallback.
-  [switch]$AllowHostMismatch
+  [switch]$AllowHostMismatch,
+
+  # Strict device file check (R8). The installer records the sha256 of every
+  # device file it wrote into docs\relay\relay-runtime.json (devices map). The
+  # launcher compares the files on disk with that record before it starts a
+  # chain: a file whose sha no longer matches the installed one was changed
+  # locally, and a chain that runs on a changed device file is a chain whose
+  # behaviour nobody can account for. Off by default, so a drifted file only
+  # warns: the check is a diagnostic, not the business of a launcher that has
+  # to start a chain. With the switch on, a drifted file is a hard stop.
+  [switch]$StrictDevice
 )
 
 $ErrorActionPreference = 'Stop'
@@ -185,6 +195,52 @@ if (Test-Path -LiteralPath $descriptorPath -PathType Leaf) {
     $descriptor = $null
   }
 }
+# --- 1b1. device file drift check (R8) -----------------------------------------
+# The installer records the sha256 and the byte count of every device file it
+# wrote into docs\relay\relay-runtime.json, under the devices map. The
+# launcher compares the files on disk with that record BEFORE it starts a
+# chain: a file whose sha no longer matches the installed one was changed
+# locally, and a chain that runs on a changed device file is a chain whose
+# behaviour nobody can account for. An older install has no devices map: the
+# check is then skipped, never a stop.
+$deviceDevices = $null
+if ($null -ne $descriptor) {
+  try { $deviceDevices = $descriptor.devices } catch { $deviceDevices = $null }
+}
+if ($null -eq $deviceDevices) {
+  Say 'INFO device_sha_check=skipped reason=no_devices_map'
+} else {
+  $deviceNames = @()
+  try { $deviceNames = @($deviceDevices.PSObject.Properties | ForEach-Object { $_.Name }) } catch { $deviceNames = @() }
+  foreach ($deviceName in $deviceNames) {
+    $expectedSha = ''
+    try { $expectedSha = ([string]$deviceDevices.PSObject.Properties[$deviceName].Value.sha256).Trim().ToLowerInvariant() } catch { $expectedSha = '' }
+    if ($expectedSha -eq '') { continue }
+    $deviceFile = Join-Path $PSScriptRoot $deviceName
+    if (-not (Test-Path -LiteralPath $deviceFile -PathType Leaf)) {
+      Say "WARN reason=device_file_missing file=$deviceName"
+      continue
+    }
+    $actualSha = ''
+    try { $actualSha = ((Get-FileHash -Algorithm SHA256 -LiteralPath $deviceFile).Hash).Trim().ToLowerInvariant() } catch { $actualSha = '' }
+    if ($actualSha -eq '') {
+      Say "WARN reason=device_file_unreadable file=$deviceName"
+      continue
+    }
+    $expectedSha16 = $expectedSha.Substring(0, [Math]::Min(16, $expectedSha.Length))
+    $actualSha16 = $actualSha.Substring(0, [Math]::Min(16, $actualSha.Length))
+    if ($actualSha -eq $expectedSha) {
+      Say "DEVICE_SHA ok=$deviceName sha16=$actualSha16"
+    } else {
+      Say "WARN reason=device_drift file=$deviceName expected_sha16=$expectedSha16 actual_sha16=$actualSha16 hint=reinstall_the_kit_with_-Force_to_upgrade_the_device_files"
+      if ($StrictDevice) {
+        Say "FAIL reason=device_drift file=$deviceName expected_sha16=$expectedSha16 actual_sha16=$actualSha16 hint=reinstall_the_kit_with_-Force_to_upgrade_the_device_files"
+        exit 2
+      }
+    }
+  }
+}
+
 $knownRuntimes = @('mcode', 'claude-code', 'codex', 'openclaw', 'cc-haha')
 $runtimeSource = 'default'
 if ([string]::IsNullOrWhiteSpace($Runtime)) {
@@ -1025,5 +1081,97 @@ if ($DryRun) {
   Say $nextHint
   Say $nextHint2
 }
+# --- 6. chain announcement watcher (R1) ----------------------------------------
+# An unattended chain has no human in the loop: when the last link finishes,
+# nothing tells the person who started the chain, and the chain status is
+# only visible to somebody who goes looking for it. The watcher is a SEPARATE
+# background process that polls the ledger and the in-flight state, writes the
+# chain status file and, when the chain reaches a terminal state, updates the
+# handoff and the next prompt and raises a desktop notification.
+# It is started only after the chain is really up (lock taken, ledger
+# bootstrapped, prompt written) and it never blocks this launcher: a chain
+# that starts without a watcher is still a started chain, so every failure
+# here is a warning and never a stop.
+$notifyScript = Join-Path $PSScriptRoot 'relay-notify.ps1'
+$notifyHandoff = ''
+$notifyHandoffSource = 'none'
+try {
+  $handoffCandidates = @(Get-ChildItem -Path (Join-Path $repoRoot 'handoff-*.md') -File -ErrorAction SilentlyContinue | Sort-Object -Property LastWriteTime -Descending)
+  if ($handoffCandidates.Count -gt 0) {
+    $notifyHandoff = To-RelPath -Full $handoffCandidates[0].FullName
+    $notifyHandoffSource = 'newest'
+  }
+} catch {
+  $notifyHandoff = ''
+  $notifyHandoffSource = 'none'
+}
+$notifyHandoffShown = $notifyHandoff
+if ($notifyHandoffShown -eq '') { $notifyHandoffShown = '-' }
+Say "NOTIFY_HANDOFF path=$notifyHandoffShown source=$notifyHandoffSource"
+$notifyScriptMissing = -not (Test-Path -LiteralPath $notifyScript -PathType Leaf)
+if ($notifyScriptMissing) {
+  # A kit without the announcer still starts a chain: the watcher is a
+  # convenience, not a gate.
+  Say "WARN reason=notify_script_missing path=$notifyScript"
+}
+if ($DryRun) {
+  Say 'DRYRUN skip=notify_watch reason=a_dry_run_never_starts_a_background_process'
+} elseif ($notifyScriptMissing) {
+  Say 'INFO notify_watch=skipped reason=the_announcer_script_is_not_installed'
+} else {
+  $notifyOutLog = Join-Path $repoRoot 'docs\relay\relay-notify.stdout.log'
+  $notifyErrLog = Join-Path $repoRoot 'docs\relay\relay-notify.stderr.log'
+  $notifyPromptRel = To-RelPath -Full $PromptOut
+  try {
+    $notifyLogDir = Split-Path -Parent $notifyOutLog
+    if (-not (Test-Path -LiteralPath $notifyLogDir -PathType Container)) {
+      New-Item -ItemType Directory -Force -Path $notifyLogDir | Out-Null
+    }
+  } catch {
+    Say ("WARN reason=notify_log_dir_unavailable path=" + $notifyLogDir)
+  }
+  $notifyHost = ''
+  try { $notifyHost = [string](Get-Process -Id $PID).Path } catch { $notifyHost = '' }
+  if ([string]::IsNullOrWhiteSpace($notifyHost)) {
+    Say 'WARN reason=notify_host_unresolved detail=no_host_executable_path'
+  } else {
+    $notifyProc = $null
+    # The watcher must not keep the stdout of the launcher open: a caller that
+    # reads the launcher through a pipe (a test harness, a shell pipeline)
+    # would then wait for the whole watcher lifetime instead of for the
+    # launcher. A Start-Process with -RedirectStandardOutput hands the pipe of
+    # the caller to the child, so the redirection is done one level down: a
+    # supervisor is started without any redirection (it inherits nothing),
+    # and the supervisor runs the watcher with its output written to the two
+    # log files.
+    $notifyWatchCmd = "& '" + $notifyHost + "' -NoProfile -ExecutionPolicy Bypass -File '" + $notifyScript + "' -Action watch -IntervalSec 20 -MaxMinutes 240 -RepoRoot '" + $repoRoot + "'"
+    if ($notifyHandoff -ne '') { $notifyWatchCmd += " -HandoffPath '" + $notifyHandoff + "'" }
+    $notifyWatchCmd += " -PromptPath '" + $notifyPromptRel + "'"
+    $notifyWatchCmd += " 1> '" + $notifyOutLog + "' 2> '" + $notifyErrLog + "'"
+    try {
+      $notifyProc = Start-Process -FilePath $notifyHost -ArgumentList @('-NoProfile', '-Command', $notifyWatchCmd) -WindowStyle Hidden -PassThru
+    } catch {
+      $notifyProc = $null
+    }
+    if ($null -eq $notifyProc) {
+      # Second attempt: the watcher itself, without the redirection. It still
+      # runs in the background and it still leaves the stdout of the launcher
+      # alone, only the two log files stay empty.
+      try {
+        $notifyProc = Start-Process -FilePath $notifyHost -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $notifyScript, '-Action', 'watch', '-IntervalSec', '20', '-MaxMinutes', '240', '-RepoRoot', $repoRoot, '-PromptPath', $notifyPromptRel) -WindowStyle Hidden -PassThru
+        if ($null -ne $notifyProc -and $notifyHandoff -ne '') {
+          Say "WARN reason=notify_handoff_not_passed detail=the_watcher_was_started_without_the_handoff_path"
+        }
+      } catch {
+        $notifyProc = $null
+        Say ("WARN reason=notify_watch_start_failed detail=" + (([string]$_.Exception.Message) -replace '\s+', '_'))
+      }
+    }
+    if ($null -ne $notifyProc) {
+      Say "NOTIFY_WATCH_STARTED pid=$($notifyProc.Id) script=$notifyScript"
+    }
+  }
+}
+
 Say "DONE exit=0 target=$Target"
 exit 0

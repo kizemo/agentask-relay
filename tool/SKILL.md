@@ -16,6 +16,7 @@ description: Install the unattended relay (auto-advance) kit into any git projec
 | `<repo>\docs\relay\relay-lock.ps1` | 互斥锁：`FileMode.CreateNew` 原子创建，保证一个项目同时只有一个写会话 |
 | `<repo>\docs\relay\relay-spawn.ps1` | 起环驱动（**仅 CLI 运行时用**）：把接力 prompt 交给 `claude -p` / `codex exec` 无头子进程，取回会话 id 并转交锁；默认只干跑，加 `-Execute` 才真跑。子进程在**链仓工作目录**内启动（`--add-dir` 只放宽权限、不改 cwd），权限模式默认 `bypassPermissions`（无人值守不提问），原始输出落盘 `docs\relay\relay-spawn-output\`。**铁律**：`claude` 的所有旗标必须写在 prompt **之前**，prompt 放最后，否则整批旗标被丢弃（拿不到 JSON、`session_id` 丢失、模式回落 `default`）；配方与实测见 `references/claude-code-permissions-2026-11-25.md`；**临时夹具跑真链必须加 `-EphemeralWorkspace`**（子进程建的项目条目会被驱动挪出登记册、转写留证），机制见 `references/claude-project-registry.md`；**B43 在飞闸门**：驱动在构造/启动任何进程**之前**先领在飞台账（`relay-lock.ps1 -Action inflight-claim`），同阶段或同 session 已有活尝试 ⇒ `FAIL reason=stage_already_spawned` + `exit 3`，**一个进程都不起**（协议 §15） |
 | `<repo>\docs\relay\relay-watch.ps1` | 看门狗（**观察者，不是第六道闸门**，协议 §16）：轮询在飞台账，判「当前阶段的会话已死、而链还标着 running」（死环）。`-Once` 只判一次、只打印、**不写任何文件**；循环模式每轮写一行 `WATCH state=…` 到 stdout 与 `docs\relay\relay-watch.log`；`-AutoRespawn` **默认关**（方向是「宁可阻塞、不可双写」）。DEAD 时走收尾四步：证据文件补 `SPAWN_EXIT code=watchdog` → `relay-lock.ps1 -Action inflight-record -State failed` → 经 `relay-ledger.ps1 -Action commit`（CAS + 先 `-DryRun`）追加 `status=blocked` + 清 `next_session_id` → `relay-lock.ps1 -Action release` 释放死链的锁；**不假装还在跑**。单看门狗锁 `docs\relay\.relay-watch.lock`，第二个看门狗 exit 4。**链级墙钟上限 `-ChainMaxSeconds` 默认 21600（6 h，0 = 关）**：attempt 年龄超限且链还在 RUNNING/SUSPECT ⇒ 判 DEAD（`reason=chain_wall_clock_exceeded`）⇒ **先杀该 attempt 的进程树**（运行时 + 驱动）再走收尾四步；`-Once` 只报告不杀进程。收尾第 3 步的台账补丁**只传绝对路径**（闸门按进程 CWD 解析相对路径会判 `patch_missing`，两个补丁全被跳过 ⇒ 台账永远停在 `running`，看门狗此后永久空转）；补丁被拒时闸门理由写进 `detail=`，块写失败则在**下一轮重试** `blocked` 补丁（B50 修复） |
+| `<repo>\docs\relay\relay-notify.ps1` | 播报器（**R1，2026-12-18 增补**）：把「链在跑 / 跑完了 / 卡住了」变成一读就知道的事实。起环成功后 `start-relay.ps1` **自动拉起**它（分离后台进程，`-Action watch -IntervalSec 20 -MaxMinutes 240`），每轮重写 `docs\relay\chain-status.json`（状态 / 当前环 / 末次 attempt / 各环产物 / 人工项）；状态迁移到 `done` / `blocked` 时**自动**追加 handoff 状态段（`RELAY-STATUS-BEGIN`…`RELAY-STATUS-END`，append-only）、更新 prompt 指针、写 `docs\relay\CHAIN-RESULT.md`、弹桌面通知（best-effort）—— **链收官不需要任何人在场**。人工随时可单查：`relay-notify.ps1 -Action status` ⇒ 打印一行 `CHAIN_STATUS status=… stage=…/… attempt=… state=…` |
 | `<repo>\docs\AGENT-RELAY.md` | 通用协议（自包含、仓库相对路径，可直接搬） |
 | `<repo>\docs\RELAY-SOP.md` | 操作规程 |
 | `<repo>\docs\RELAY-ADAPTATION.md` | **本项目裁决骨架**（写集 / 门禁 / 模型策略）；首次运行自动探测默认值 + 生成提问包，答案经 `-AnswersFile` 回填（见「装完之后必须做的两件事」） |
@@ -94,6 +95,36 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill目录>\scripts\install-rel
 - **链的身份可见**：传 `-InitiatorSession <sid>`；台账 seed 记 `host_project` / `host_project_mode` / `chain_id` / `chain_tag` / `initiator_session`；每条会话标题末尾追加 `[<chain_tag>]`（如 `relay-02of06-批次73 [1127-1432]`），侧栏即可区分两条链并认出最新一环；prompt 首行是 `CHAIN <chain_id> | link <linkTag> | started ... | initiator ... | host project ... (...)`。
 - 机制、探针与现场数据见 `references\mcode-project-registry.md`。
 
+## 2026-12-18 增补：链在飞可见、额度不打死链、provider 不串池、装置按校验和升级
+
+移交单 `handoff-2026-12-18.md` 的 R2–R8 已吸收，语义见协议 §19。要点：
+
+- **R2 链在飞时看得到进度**：驱动在子进程运行期间往证据文件周期性追加心跳行
+  `SPAWN_HEARTBEAT attempt=… stage=… elapsed_s=… bytes=…`（`-HeartbeatSec` 默认 15 s），文件持续增长 ⇒ 不再是「恒定 701 B 的沉默文件」。
+- **R4 证据头行报真环号**：头行打的是解析后的 `$resolvedStage`（不是原始 `-Stage`），头行与 attempt 记录不再自相矛盾。
+- **R3 attempt 会在跑也会心跳**：attempt 增 `state=running` / `last_beat_at` / `beats`；`relay-lock.ps1 -Action inflight-beat` 续心跳，看门狗每轮对活 attempt 自动回写（**用绝对路径**调锁脚本）；`inflight-check` 输出追加 `last_beat_at=` / `beat_age_s=`，既有字段一个不改。
+- **R6 429 不再直接打死整环**：驱动把 429 分三类 ——
+  `block_5h`（5 小时额度块 ⇒ 退避重试 `min(base×2^n, cap)`，base 60 s / cap 1800 s / 默认重试 2 次，`RELAY_QUOTA_BASE_SEC` / `RELAY_QUOTA_CAP_SEC` 可覆盖）、
+  `period`（日/周/月额度 ⇒ 停链留证，等人工）、
+  `unknown`（分类不出 ⇒ 按人工处理，宁停不盲重试）；
+  纯诊断入口 `relay-spawn.ps1 -QuotaProbe <file>` 只分类、**不起进程、不碰锁**。
+- **R7 provider 不串额度池**：起环前读 cc-haha 的 `providers.json`，按 `activeId` 取当前 provider；
+  `-ExpectedProviderId` / `-ExpectedProviderName` 对不上 ⇒ `FAIL reason=provider_mismatch` + `exit 2`（**发生在任何子进程启动之前**）；
+  `-Model providerId/modelId` 形式的 providerId ≠ activeId ⇒ `FAIL reason=provider_not_active` + `exit 2`；
+  没有期望值时只 `WARN reason=provider_unverified`，不阻断。**任何输出都不打印 apiKey。**
+- **R8 装置按校验和升级**：安装器把每件装置文件的 sha256 + 字节数写进 `docs\relay\relay-runtime.json` 的 `devices` 映射；
+  再装时本地 sha **等于**记录 ⇒ 判定未被本地改动 ⇒ 用新模板覆盖升级（`UPGRADE file=…`）；**不等于** ⇒ **保留本地**（`KEEP_LOCAL file=…`，进安装报告 warn 列表），绝不静默覆盖。
+  起环前启动器逐件比对，漂移 ⇒ `WARN reason=device_drift file=… expected_sha16=… actual_sha16=…`（加 `-StrictDevice` 改为 FAIL + `exit 2`）。
+
+```powershell
+# 单查链况（一次调用即知链在跑 / 跑完 / 卡住）
+pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-notify.ps1' -Action status
+# 只分类一段 429 输出，不起任何进程
+pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1' -Runtime claude-code -PromptFile '<repo>\docs\relay\next-relay-prompt.txt' -QuotaProbe '<file with the 429 text>'
+# 续一次心跳
+pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-lock.ps1' -Action inflight-beat -Stage '<n>'
+```
+
 ## 装完之后必须做的两件事
 
 ### 1. 把 `docs\RELAY-ADAPTATION.md` 的三项裁决问出来
@@ -158,7 +189,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File '<repo>\docs\relay\relay-spawn.ps1
 
 **起环驱动的两条 B49 语义**：① **子进程 pid 立刻落账** —— 驱动用 `Start-Process -PassThru` 起运行时进程，一起来就把子进程 pid（`pid`）与驱动自己的 pid（`driver_pid`）写进 attempt 行，不等运行结束（这是「双 pid 皆亡 ⇒ 死证据」的原料）。② **收工判据** —— **先读运行时自带的回合完成标记**（Claude 的 `{"type":"result"}` / Codex 的 turn 结束标记），**读不到才退回等子进程退出**（退出后 3 秒静默宽限把管道里已到的字节收干净）；**不以管道 EOF 为结束条件**（EOF 会挂在「回合结束但不退进程」的运行时上，永不收工）。证据文件的搬运是**原始字节复制**，不得 `Get-Content` 再写（控制台代码页 936 会把 CJK 全变乱码）。
 
-**锁的 `-Action` 共 16 个合法值**（不是 5 个）：`acquire` / `renew` / `release` / `status` / `adopt`（链锁本体）+ `prespawn` / `verify` / `stop-mark` / `stop-clear` / `job-register` / `job-clear` / `gate-status`（**交接闸门**，B25 加的）+ `inflight-check` / `inflight-claim` / `inflight-record` / `inflight-clear`（**在飞台账**，B43 加的）。语义：`prespawn` 签发一次性 permit（nonce/owner/stage，300 s TTL）→ 新会话起来后 `verify -SessionId <新 id> -Nonce <n>` 一步完成「消费 permit + 锁归属轮转」；`stop-mark -Note <why>` / `stop-clear` 管停止哨兵 `docs\relay\.stop`；`job-register -ProcId <pid>` / `job-clear` 登记后台作业（**自报登记**，不登记的任务不会触发 `background_jobs_live`）；`gate-status` 一行回显 `GATE holder=.. stop=.. permit=.. jobs_live=N pids=.. lock=..`。B43 新增 4 个：`inflight-check` 查在飞台账（无活尝试 exit 0，有活尝试 exit 5——**含 suspect 弱证据**，有已死未关闭 exit 3）；`inflight-claim` 原子领取一次起环名额（被拒 exit 5，已死未关闭 exit 3）；`inflight-record` 记 attempt 的阶段/状态/session id；`inflight-clear` 人工清掉已死未关闭的 attempt。
+**锁的 `-Action` 共 17 个合法值**（不是 5 个）：`acquire` / `renew` / `release` / `status` / `adopt`（链锁本体）+ `prespawn` / `verify` / `stop-mark` / `stop-clear` / `job-register` / `job-clear` / `gate-status`（**交接闸门**，B25 加的）+ `inflight-check` / `inflight-claim` / `inflight-record` / `inflight-clear`（**在飞台账**，B43 加的）+ `inflight-beat`（**续心跳**，B51 加：把活着的 attempt 标成 `running` 并刷新 `last_beat_at` / `beats`，让「在跑」与「卡住」可判定；看门狗每轮自动回写）。语义：`prespawn` 签发一次性 permit（nonce/owner/stage，300 s TTL）→ 新会话起来后 `verify -SessionId <新 id> -Nonce <n>` 一步完成「消费 permit + 锁归属轮转」；`stop-mark -Note <why>` / `stop-clear` 管停止哨兵 `docs\relay\.stop`；`job-register -ProcId <pid>` / `job-clear` 登记后台作业（**自报登记**，不登记的任务不会触发 `background_jobs_live`）；`gate-status` 一行回显 `GATE holder=.. stop=.. permit=.. jobs_live=N pids=.. lock=..`。B43 新增 4 个：`inflight-check` 查在飞台账（无活尝试 exit 0，有活尝试 exit 5——**含 suspect 弱证据**，有已死未关闭 exit 3）；`inflight-claim` 原子领取一次起环名额（被拒 exit 5，已死未关闭 exit 3）；`inflight-record` 记 attempt 的阶段/状态/session id；`inflight-clear` 人工清掉已死未关闭的 attempt。
 
 **在飞 attempt 的判活口径（B46 · 三态；B49 修正读法）**：判活不是布尔值，而是**三态**，但**装置从不打印字面量 `live`**（唯一例外是 `gate-status` 的 `GATE_INFLIGHT live=<n>`，那是**活 attempt 的条数**，不是某一次 attempt 的判活结论）⇒ **判读只能靠「输出串 + 退出码」**，grep `live` 搜不到判活结论：
 

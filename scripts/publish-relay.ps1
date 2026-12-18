@@ -276,6 +276,7 @@ $copyPairs = @(
   [pscustomobject]@{ Name = 'relay-ledger.ps1'; Tpl = (Join-Path $templateDir 'relay-ledger.ps1'); Dst = (Join-Path $deviceDir 'relay-ledger.ps1') },
   [pscustomobject]@{ Name = 'relay-spawn.ps1';  Tpl = (Join-Path $templateDir 'relay-spawn.ps1');  Dst = (Join-Path $deviceDir 'relay-spawn.ps1') },
   [pscustomobject]@{ Name = 'relay-watch.ps1';  Tpl = (Join-Path $templateDir 'relay-watch.ps1');  Dst = (Join-Path $deviceDir 'relay-watch.ps1') },
+  [pscustomobject]@{ Name = 'relay-notify.ps1'; Tpl = (Join-Path $templateDir 'relay-notify.ps1'); Dst = (Join-Path $deviceDir 'relay-notify.ps1') },
   [pscustomobject]@{ Name = 'AGENT-RELAY.md';   Tpl = (Join-Path $templateDir 'AGENT-RELAY.md');   Dst = (Join-Path $repoRoot 'protocol\AGENT-RELAY.md') }
 )
 foreach ($cp in $copyPairs) {

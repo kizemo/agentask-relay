@@ -81,6 +81,23 @@ function Hash16([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path)) { return 'MISSING' }
   return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.Substring(0, 16)
 }
+# Read a file that a child process is still writing to. The plain
+# [IO.File]::ReadAllText opens with FileShare.Read only, so it throws a
+# sharing violation while the redirected stdout of a running process holds
+# the handle. Open the stream with FileShare.ReadWrite instead and fall
+# back to Get-Content, which shares for read and write as well.
+function Read-SharedText([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return '' }
+  try {
+    $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+      $sr = New-Object System.IO.StreamReader($fs)
+      try { return $sr.ReadToEnd() } finally { $sr.Dispose() }
+    } finally { $fs.Dispose() }
+  } catch {
+    try { return (Get-Content -LiteralPath $Path -Raw -ErrorAction SilentlyContinue) } catch { return '' }
+  }
+}
 
 # --- preconditions --------------------------------------------------------------
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Say 'ABORT reason=git_missing'; exit 2 }
@@ -3326,12 +3343,26 @@ try {
   $park50r = Join-Path $repo50r 'docs\relay\relay-ledger.ps1.parked'
   Move-Item -LiteralPath $ledger50r -Destination $park50r -Force
   $proc50r = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $watch50r, '-IntervalSeconds', '1', '-GracePolls', '1', '-ChainMaxSeconds', '60') -WindowStyle Hidden -PassThru -RedirectStandardOutput $watchOut50r -RedirectStandardError $watchErr50r
-  Start-Sleep -Seconds 6
+  # The gate is kept away until the watcher REALLY reports the failed block write.
+  # A fixed sleep was the old way to do this and it was a race: the watchdog needs
+  # about half a minute to get from the wall clock verdict to the block patch
+  # (two process trees have to die first), and on a slow machine that is longer
+  # than the sleep - the gate came back before the block write, the write
+  # succeeded, and the case failed without ever exercising the retry.
+  $sawBlockFail50r = $false
+  for ($wait50r = 0; $wait50r -lt 150; $wait50r++) {
+    Start-Sleep -Seconds 1
+    if (Test-Path -LiteralPath $watchOut50r) {
+      $peek50r = Read-SharedText $watchOut50r
+      if ($peek50r -match 'WATCH_BLOCK_FAILED') { $sawBlockFail50r = $true; break }
+    }
+    if ($null -ne $proc50r -and $proc50r.HasExited) { break }
+  }
   Move-Item -LiteralPath $park50r -Destination $ledger50r -Force
   [void]$proc50r.WaitForExit(60000)
   $text50r = ''
-  if (Test-Path -LiteralPath $watchOut50r) { $text50r = [IO.File]::ReadAllText($watchOut50r) }
-  Check 'b50_the_block_failure_is_reported' ($text50r -match 'WATCH_BLOCK_FAILED') ''
+  if (Test-Path -LiteralPath $watchOut50r) { $text50r = Read-SharedText $watchOut50r }
+  Check 'b50_the_block_failure_is_reported' ($sawBlockFail50r -and $text50r -match 'WATCH_BLOCK_FAILED') ''
   Check 'b50_the_block_is_retried_on_a_later_poll' ($text50r -match 'WATCH_BLOCK_RETRY_FAILED' -or ($text50r -match 'WATCH_BLOCKED' -and $text50r -match 'detail=the chain was written as blocked on a retry')) ''
   Check 'b50_the_retry_lands_and_the_watcher_stops' ($text50r -match 'WATCH_BLOCKED' -and $text50r -match 'WATCH_STOP reason=ledger_terminal') ''
   $led50r = Get-Content -LiteralPath (Join-Path $repo50r 'docs\relay.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -3349,6 +3380,212 @@ Check 'b50_the_watch_hands_the_absolute_patch_path' ($watchSrc50.Contains($absPa
 Check 'b50_a_refusal_carries_the_gate_reason' ($watchSrc50 -match 'Get-GateDetail49' -and $watchSrc50 -match 'detail=') ''
 Check 'b50_the_block_retry_is_in_the_source' ($watchSrc50 -match 'blockRetry49' -and $watchSrc50 -match 'WATCH_BLOCK_RETRY_FAILED') ''
 Check 'b50_the_device_mirror_of_relay-watch_is_identical' ((Hash16 (Join-Path $tplDir 'relay-watch.ps1')) -eq (Hash16 (Join-Path $repoRoot 'device\relay-watch.ps1'))) ''
+# --- case b51: the hand-over of 2026-12-18 (R1-R8) --------------------------------
+# R1  a chain that finishes in an empty room has to say so: the notifier writes
+#     a status file while the chain runs and reports the terminal state itself.
+# R2  the evidence file of a link has to grow while the link runs.
+# R3  an attempt has to say "running" and carry a heartbeat, so that a live
+#     attempt and a stuck attempt can be told apart.
+# R4  the header of the evidence file has to name the stage the link really starts.
+# R5  a green wiring check has to mean that the launcher rendered the prompt the
+#     links are supposed to read.
+# R6  a 429 has to be told apart from a real failure: the quota block waits, the
+#     daily or weekly quota stops the chain and asks for a human.
+# R7  the chain has to run on the provider of the main session.
+# R8  the device files are upgraded by checksum, never overwritten blindly.
+$notifyTpl51 = Join-Path $tplDir 'relay-notify.ps1'
+$notifyDev51 = Join-Path $repoRoot 'device\relay-notify.ps1'
+Check 'b51_the_notifier_ships_in_the_kit' (Test-Path -LiteralPath $notifyTpl51) ('path=' + $notifyTpl51)
+$nb51 = @()
+if (Test-Path -LiteralPath $notifyTpl51) { $nb51 = [IO.File]::ReadAllBytes($notifyTpl51) }
+$bom51 = ($nb51.Count -ge 3 -and $nb51[0] -eq 239 -and $nb51[1] -eq 187 -and $nb51[2] -eq 191)
+$nonascii51 = @($nb51 | Where-Object { $_ -gt 127 }).Count
+Check 'b51_the_notifier_is_ascii_without_bom' ($nb51.Count -gt 0 -and $nonascii51 -eq 0 -and -not $bom51) ('nonascii=' + $nonascii51 + ' bom=' + $bom51)
+Check 'b51_the_device_mirror_of_the_notifier_is_identical' ((Hash16 $notifyTpl51) -eq (Hash16 $notifyDev51)) ('tpl=' + (Hash16 $notifyTpl51) + ' dev=' + (Hash16 $notifyDev51))
+
+# R1: the notifier itself
+function Write-Ledger51([string]$Dir, [string]$Status, [int]$Stage, [int]$MaxStages) {
+  $led = [ordered]@{
+    goal = 'b51'; plan_doc = $null; workspace_dir = $Dir; status = $Status
+    auto_relay = $true; current_stage = $Stage; max_stages = $MaxStages
+    next_session_id = $null; stages = @(); sessions = @(); notes = @('n1', 'n2'); blocked_on = @()
+  }
+  [IO.File]::WriteAllText((Join-Path $Dir 'docs\relay.json'), ($led | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+}
+$r51n = New-Repo 'repo-b51-notify'
+New-Item -ItemType Directory -Path (Join-Path $r51n 'docs\relay') -Force | Out-Null
+Write-Ledger51 $r51n 'done' 2 2
+$handoff51 = Join-Path $r51n 'handoff-b51.md'
+[IO.File]::WriteAllText($handoff51, ("# handoff b51`n`n" + "human text stays`n"), (New-Object Text.UTF8Encoding($false)))
+$prompt51 = Join-Path $r51n 'prompt-b51.md'
+$st51 = Run $notifyTpl51 @('-Action', 'status', '-RepoRoot', $r51n)
+Check 'b51_the_notifier_reports_the_chain_status' ($st51.Code -eq 0 -and $st51.Text -match 'CHAIN_STATUS status=done stage=2/2') ('exit=' + $st51.Code)
+Check 'b51_the_notifier_names_the_status_file' ($st51.Text -match 'CHAIN_STATUS_FILE') ''
+$statusPath51 = Join-Path $r51n 'docs\relay\chain-status.json'
+Check 'b51_the_status_file_is_written' (Test-Path -LiteralPath $statusPath51) ('path=' + $statusPath51)
+$sj51 = $null
+if (Test-Path -LiteralPath $statusPath51) { $sj51 = Get-Content -LiteralPath $statusPath51 -Raw -Encoding UTF8 | ConvertFrom-Json }
+Check 'b51_the_status_file_carries_the_chain_state' ($null -ne $sj51 -and [string]$sj51.chain_status -eq 'done' -and [int]$sj51.current_stage -eq 2) ''
+$on51 = Run $notifyTpl51 @('-Action', 'once', '-RepoRoot', $r51n, '-HandoffPath', 'handoff-b51.md', '-PromptPath', 'prompt-b51.md', '-NoNotify')
+Check 'b51_the_notifier_handles_the_completion' ($on51.Code -eq 0 -and $on51.Text -match 'CHAIN_NOTIFY once status=done completion_handled=true') ('exit=' + $on51.Code)
+Check 'b51_the_handoff_gets_the_status_block' ((CountOf $handoff51 'RELAY-STATUS-BEGIN') -eq 1) ('count=' + (CountOf $handoff51 'RELAY-STATUS-BEGIN'))
+Check 'b51_the_human_text_is_kept' ((CountOf $handoff51 'human text stays') -eq 1) ''
+Check 'b51_the_prompt_pointer_is_written' (Test-Path -LiteralPath $prompt51) ('path=' + $prompt51)
+Check 'b51_the_chain_result_is_written' (Test-Path -LiteralPath (Join-Path $r51n 'docs\relay\CHAIN-RESULT.md')) ''
+$on51b = Run $notifyTpl51 @('-Action', 'once', '-RepoRoot', $r51n, '-HandoffPath', 'handoff-b51.md', '-PromptPath', 'prompt-b51.md', '-NoNotify')
+Check 'b51_the_completion_report_is_not_duplicated' ((CountOf $handoff51 'RELAY-STATUS-BEGIN') -eq 1) ('count=' + (CountOf $handoff51 'RELAY-STATUS-BEGIN'))
+
+# R1: the watcher reports a chain that ends without anybody in the room
+$r51w = New-Repo 'repo-b51-watch'
+New-Item -ItemType Directory -Path (Join-Path $r51w 'docs\relay') -Force | Out-Null
+Write-Ledger51 $r51w 'running' 1 2
+$wOut51 = Join-Path $r51w 'watch.out'
+$wErr51 = Join-Path $r51w 'watch.err'
+$proc51 = $null
+try {
+  $proc51 = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $notifyTpl51, '-Action', 'watch', '-IntervalSec', '1', '-MaxMinutes', '2', '-RepoRoot', $r51w, '-NoNotify') -WindowStyle Hidden -PassThru -RedirectStandardOutput $wOut51 -RedirectStandardError $wErr51
+  Start-Sleep -Seconds 3
+  Write-Ledger51 $r51w 'done' 2 2
+  [void]$proc51.WaitForExit(90000)
+  $wt51 = ''
+  if (Test-Path -LiteralPath $wOut51) { $wt51 = [IO.File]::ReadAllText($wOut51) }
+  Check 'b51_the_watcher_starts' ($wt51 -match 'NOTIFY_WATCH_STARTED') ''
+  Check 'b51_the_watcher_sees_the_transition' ($wt51 -match 'NOTIFY_WATCH_TRANSITION') ''
+  Check 'b51_the_watcher_stops_on_the_terminal_state' ($wt51 -match 'NOTIFY_WATCH_STOP reason=terminal') ''
+  $sjw51 = $null
+  if (Test-Path -LiteralPath (Join-Path $r51w 'docs\relay\chain-status.json')) { $sjw51 = Get-Content -LiteralPath (Join-Path $r51w 'docs\relay\chain-status.json') -Raw -Encoding UTF8 | ConvertFrom-Json }
+  Check 'b51_the_status_file_survives_the_chain' ($null -ne $sjw51 -and [string]$sjw51.chain_status -eq 'done') ''
+} finally {
+  try { if ($null -ne $proc51 -and -not $proc51.HasExited) { Stop-Process -Id $proc51.Id -Force -ErrorAction SilentlyContinue } } catch { }
+}
+
+# R1 + R5 + R8: the kit installs, the launcher renders, the notifier is pulled up
+$r51l = New-Repo 'repo-b51-launcher'
+Set-Content -LiteralPath (Join-Path $r51l 'docs\plan-51.md') -Value '# plan 51' -Encoding utf8
+$c51 = Run $installer @('-RepoRoot', $r51l, '-Target', 'b51 batch', '-PlanDoc', 'docs\plan-51.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b51_the_kit_installs_with_the_notifier' ($c51.Code -eq 0 -and $c51.Text -match 'INSTALL_VERDICT=PASS') ('exit=' + $c51.Code)
+Check 'b51_the_notifier_is_installed' (Test-Path -LiteralPath (Join-Path $r51l 'docs\relay\relay-notify.ps1')) ''
+$descPath51 = Join-Path $r51l 'docs\relay\relay-runtime.json'
+$desc51 = $null
+if (Test-Path -LiteralPath $descPath51) { $desc51 = Get-Content -LiteralPath $descPath51 -Raw -Encoding UTF8 | ConvertFrom-Json }
+$devCount51 = 0
+if ($null -ne $desc51 -and $null -ne $desc51.devices) { $devCount51 = @($desc51.devices.PSObject.Properties).Count }
+Check 'b51_the_descriptor_keeps_the_device_checksums' ($devCount51 -ge 6) ('count=' + $devCount51)
+$shaOk51 = $true
+if ($null -ne $desc51 -and $null -ne $desc51.devices) {
+  foreach ($p in @($desc51.devices.PSObject.Properties)) {
+    $f51 = Join-Path $r51l ('docs\relay\' + $p.Name)
+    if (-not (Test-Path -LiteralPath $f51)) { $shaOk51 = $false; break }
+    $exp51 = [string]$p.Value.sha256
+    if ([string]::IsNullOrWhiteSpace($exp51)) { $exp51 = [string]$p.Value.sha16 }
+    $act51 = (Get-FileHash -LiteralPath $f51 -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($exp51.Length -eq 16) { $act51 = $act51.Substring(0, 16) }
+    if ($act51 -ne $exp51.ToLowerInvariant()) { $shaOk51 = $false; break }
+  }
+}
+Check 'b51_every_device_checksum_matches_the_file' $shaOk51 ''
+$run51 = Run (Join-Path $r51l 'docs\relay\start-relay.ps1') @('-Target', 'b51 batch', '-PlanDoc', 'docs\plan-51.md')
+Check 'b51_the_launcher_starts_the_chain' ($run51.Code -eq 0) ('exit=' + $run51.Code)
+Check 'b51_the_launcher_pulls_up_the_notifier' ($run51.Text -match 'NOTIFY_WATCH_STARTED pid=') ('line=' + ((($run51.Text -split "`n") | Where-Object { $_ -match 'NOTIFY_WATCH_STARTED|notify_script_missing' } | Select-Object -First 1)))
+$watchPid51 = 0
+foreach ($ln in ($run51.Text -split "`n")) { if ($ln -match 'NOTIFY_WATCH_STARTED pid=(\d+)') { $watchPid51 = [int]$matches[1] } }
+Check 'b51_the_notifier_process_is_alive' ($watchPid51 -gt 0 -and $null -ne (Get-Process -Id $watchPid51 -ErrorAction SilentlyContinue)) ('pid=' + $watchPid51)
+$promptFile51 = Join-Path $r51l 'docs\relay\next-relay-prompt.txt'
+$promptText51 = ''
+if (Test-Path -LiteralPath $promptFile51) { $promptText51 = [IO.File]::ReadAllText($promptFile51) }
+Check 'b51_the_launcher_writes_the_next_prompt' ($promptText51.Length -gt 100) ('bytes=' + $promptText51.Length)
+Check 'b51_the_rendered_prompt_names_the_stage' ($promptText51 -match 'RELAY_STAGE=1') ''
+Check 'b51_the_rendered_prompt_names_the_spawn_driver' ($promptText51 -match 'relay-spawn\.ps1') ''
+Check 'b51_the_rendered_prompt_carries_the_absolute_path' ($promptText51.Contains($r51l.Replace('\', '/'))) ''
+try { if ($watchPid51 -gt 0) { & taskkill.exe /PID $watchPid51 /T /F 2>&1 | Out-Null } } catch { }
+
+# R8: a device file that was changed on the spot is kept, not overwritten
+$local51 = Join-Path $r51l 'docs\relay\relay-watch.ps1'
+[IO.File]::AppendAllText($local51, "`n# local edit 51`n", (New-Object Text.UTF8Encoding($false)))
+$localSha51 = (Get-FileHash -LiteralPath $local51 -Algorithm SHA256).Hash
+$c51b = Run $installer @('-RepoRoot', $r51l, '-Target', 'b51 batch', '-PlanDoc', 'docs\plan-51.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+$localSha51b = (Get-FileHash -LiteralPath $local51 -Algorithm SHA256).Hash
+Check 'b51_a_locally_changed_device_file_is_kept' ($localSha51 -eq $localSha51b) ('kept=' + ($localSha51 -eq $localSha51b))
+Check 'b51_the_install_report_names_the_kept_file' ($c51b.Text -match 'relay-watch\.ps1') ''
+
+# R3: the attempt says running and carries a heartbeat
+$lockTpl51 = Join-Path $tplDir 'relay-lock.ps1'
+$r51a = New-Repo 'repo-b51-attempt'
+New-Item -ItemType Directory -Path (Join-Path $r51a 'docs\relay') -Force | Out-Null
+Copy-Item -LiteralPath $lockTpl51 -Destination (Join-Path $r51a 'docs\relay\relay-lock.ps1') -Force
+$lock51 = Join-Path $r51a 'docs\relay\relay-lock.ps1'
+$sid51 = [guid]::NewGuid().ToString()
+$out51 = Join-Path $r51a 'docs\relay\attempt-output.txt'
+[IO.File]::WriteAllText($out51, "start`n", (New-Object Text.UTF8Encoding($false)))
+$claimA51 = Run $lock51 @('-Action', 'inflight-claim', '-Stage', '1', '-SessionId', $sid51, '-OutputFile', $out51, '-Runtime', 'claude-code')
+$attA51 = Get-AttemptId43 $claimA51.Text
+Check 'b51_the_attempt_is_claimed' ($claimA51.Code -eq 0 -and $attA51 -ne '') ('exit=' + $claimA51.Code)
+$beat51 = Run $lock51 @('-Action', 'inflight-beat', '-Stage', '1', '-SessionId', $sid51)
+Check 'b51_the_attempt_heartbeats' ($beat51.Code -eq 0 -and $beat51.Text -match 'SPAWN_INFLIGHT_BEAT') ('exit=' + $beat51.Code)
+Check 'b51_the_heartbeat_turns_the_attempt_into_running' ($beat51.Text -match 'state=running') ('line=' + ((($beat51.Text -split "`n") | Where-Object { $_ -match 'SPAWN_INFLIGHT_BEAT' } | Select-Object -First 1)))
+Check 'b51_the_heartbeat_counts' ($beat51.Text -match 'beats=1') ''
+$beat51b = Run $lock51 @('-Action', 'inflight-beat', '-Stage', '1', '-SessionId', $sid51)
+Check 'b51_the_heartbeat_counter_grows' ($beat51b.Text -match 'beats=2') ''
+$chkA51 = Run $lock51 @('-Action', 'inflight-check', '-Stage', '1', '-SessionId', $sid51)
+Check 'b51_the_gate_reports_the_heartbeat' ($chkA51.Text -match 'last_beat_at=' -and $chkA51.Text -match 'beat_age_s=') ('line=' + ((($chkA51.Text -split "`n") | Where-Object { $_ -match 'SPAWN_INFLIGHT|SPAWN_REFUSED' } | Select-Object -First 1)))
+$watchSrc51 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-watch.ps1') -Raw -Encoding UTF8
+Check 'b51_the_watcher_writes_the_heartbeat' ($watchSrc51 -match 'WATCH_HEARTBEAT' -and $watchSrc51 -match 'inflight-beat') ''
+
+# R2 + R4: the evidence file of a link grows while the link runs, and its header
+# names the stage the link really starts
+$spawnSrc51 = Get-Content -LiteralPath (Join-Path $tplDir 'relay-spawn.ps1') -Raw -Encoding UTF8
+Check 'b51_the_evidence_file_carries_a_heartbeat' ($spawnSrc51 -match 'SPAWN_HEARTBEAT' -and $spawnSrc51 -match 'elapsed_s') ''
+$headLine51 = [regex]::Match($spawnSrc51, 'SPAWN_INFLIGHT attempt=[^\r\n]*')
+Check 'b51_the_evidence_header_names_the_resolved_stage' ($headLine51.Success -and $headLine51.Value -match 'resolvedStage') ('line=' + $headLine51.Value)
+Check 'b51_the_evidence_header_drops_the_raw_stage' (-not ($headLine51.Success -and $headLine51.Value -match '\$Stage\b')) ('line=' + $headLine51.Value)
+
+# R6: a 429 is classified, not swallowed
+$qDir51 = Join-Path $script:root 'repo-b51-quota'
+New-Item -ItemType Directory -Path $qDir51 -Force | Out-Null
+$qFiles51 = @{}
+$qFiles51['period'] = "HTTP 429 rate limit reached, daily quota exhausted, resets tomorrow`n"
+$qFiles51['block'] = "HTTP 429 usage limit, 5 hour block resets in 3 hours`n"
+$qFiles51['unknown'] = "HTTP 429 rate limit exceeded`n"
+$qFiles51['none'] = "all good, session_id abc`n"
+foreach ($k in @($qFiles51.Keys)) { [IO.File]::WriteAllText((Join-Path $qDir51 ($k + '.txt')), $qFiles51[$k], (New-Object Text.UTF8Encoding($false))) }
+$env:RELAY_QUOTA_BASE_SEC = '1'
+$env:RELAY_QUOTA_CAP_SEC = '4'
+$qOut51 = @{}
+foreach ($k in @('period', 'block', 'unknown', 'none')) {
+  $qOut51[$k] = Run (Join-Path $tplDir 'relay-spawn.ps1') @('-Runtime', 'claude-code', '-PromptFile', $out51, '-QuotaProbe', (Join-Path $qDir51 ($k + '.txt')), '-QuotaRetryIndex', '2')
+}
+Remove-Item Env:\RELAY_QUOTA_BASE_SEC -ErrorAction SilentlyContinue
+Remove-Item Env:\RELAY_QUOTA_CAP_SEC -ErrorAction SilentlyContinue
+Check 'b51_a_daily_quota_is_told_apart' ($qOut51['period'].Text -match 'QUOTA_CLASS class=period') ('line=' + ((($qOut51['period'].Text -split "`n") | Where-Object { $_ -match 'QUOTA_CLASS' } | Select-Object -First 1)))
+Check 'b51_a_five_hour_block_is_told_apart' ($qOut51['block'].Text -match 'QUOTA_CLASS class=block_5h') ('line=' + ((($qOut51['block'].Text -split "`n") | Where-Object { $_ -match 'QUOTA_CLASS' } | Select-Object -First 1)))
+Check 'b51_an_unknown_quota_is_not_a_block' ($qOut51['unknown'].Text -match 'QUOTA_CLASS class=unknown') ('line=' + ((($qOut51['unknown'].Text -split "`n") | Where-Object { $_ -match 'QUOTA_CLASS' } | Select-Object -First 1)))
+Check 'b51_a_clean_run_has_no_quota' ($qOut51['none'].Text -match 'QUOTA_CLASS class=none') ('line=' + ((($qOut51['none'].Text -split "`n") | Where-Object { $_ -match 'QUOTA_CLASS' } | Select-Object -First 1)))
+Check 'b51_the_quota_probe_starts_nothing' ($qOut51['period'].Code -eq 0 -and $qOut51['period'].Text -notmatch 'SPAWN_CHILD_STARTED') ('exit=' + $qOut51['period'].Code)
+
+# R7: the chain has to run on the provider of the main session
+$pCfg51 = Join-Path $script:root 'cc-haha-cfg-51'
+New-Item -ItemType Directory -Path (Join-Path $pCfg51 'cc-haha') -Force | Out-Null
+$prov51 = [ordered]@{
+  schemaVersion = 12; activeId = 'aaaa1111-0000-0000-0000-000000000001'
+  providers = @(
+    [ordered]@{ id = 'aaaa1111-0000-0000-0000-000000000001'; name = 'MiniMax'; baseUrl = 'https://api.minimaxi.com/anthropic'; apiKey = 'key-one'; models = [ordered]@{ main = 'MiniMax-M3.1-Flash' } },
+    [ordered]@{ id = 'bbbb2222-0000-0000-0000-000000000002'; name = 'MiniMax'; baseUrl = 'https://api.minimaxi.com/anthropic'; apiKey = 'key-two'; models = [ordered]@{ main = 'MiniMax-M3.1-Flash' } }
+  )
+}
+[IO.File]::WriteAllText((Join-Path $pCfg51 'cc-haha\providers.json'), ($prov51 | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+$oldCfg51 = $env:CLAUDE_CONFIG_DIR
+$env:CLAUDE_CONFIG_DIR = $pCfg51
+try {
+  $pm51 = Run (Join-Path $tplDir 'relay-spawn.ps1') @('-Runtime', 'claude-code', '-PromptFile', $out51, '-WorkspaceDir', $r51a, '-ExpectedProviderId', 'bbbb2222-0000-0000-0000-000000000002')
+  Check 'b51_a_wrong_provider_stops_the_link' ($pm51.Code -eq 2 -and $pm51.Text -match 'FAIL reason=provider_mismatch') ('exit=' + $pm51.Code)
+  $pa51 = Run (Join-Path $tplDir 'relay-spawn.ps1') @('-Runtime', 'claude-code', '-PromptFile', $out51, '-WorkspaceDir', $r51a, '-ExpectedProviderId', 'aaaa1111-0000-0000-0000-000000000001')
+  Check 'b51_the_right_provider_is_accepted' ($pa51.Text -match 'SPAWN_PROVIDER active_id=aaaa1111-0000-0000-0000-000000000001') ('line=' + ((($pa51.Text -split "`n") | Where-Object { $_ -match 'SPAWN_PROVIDER|provider_mismatch' } | Select-Object -First 1)))
+  Check 'b51_the_provider_check_never_prints_the_key' ($pa51.Text -notmatch 'key-one' -and $pa51.Text -notmatch 'key-two') ''
+  $pn51 = Run (Join-Path $tplDir 'relay-spawn.ps1') @('-Runtime', 'claude-code', '-PromptFile', $out51, '-WorkspaceDir', $r51a)
+  Check 'b51_an_unverified_provider_is_only_a_warning' ($pn51.Text -match 'WARN reason=provider_unverified' -and $pn51.Code -ne 2) ('exit=' + $pn51.Code)
+} finally {
+  if ([string]::IsNullOrWhiteSpace([string]$oldCfg51)) { Remove-Item Env:\CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue } else { $env:CLAUDE_CONFIG_DIR = $oldCfg51 }
+}
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +
