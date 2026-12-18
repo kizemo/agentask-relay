@@ -1,5 +1,5 @@
 # MANIFEST.txt - agentask-relay relay corpus (content inventory, self-excluded)
-# generated: 2026-12-18 15:21:57
+# generated: 2026-12-18 15:51:17
 # format: sha16(sha256 first 16 hex) | bytes | relpath   [LF, no BOM]
 # refresh: pwsh -File scripts\refresh-manifest.ps1  (run last in any round)
 F411F9554EC9F026 | 378 | .gitattributes
@@ -12,7 +12,7 @@ D0D1F46163A27D0A | 48232 | device\relay-lock.ps1
 90DFCFEDCA68B8AD | 60439 | device\relay-spawn.ps1
 B62C7759DC9808BC | 31152 | device\relay-watch.ps1
 FA2B59CCD1CF0A6D | 1219 | device\relay.json
-39F8083E82A99CD1 | 74448 | device\start-relay.ps1
+44CBC08D4AD26F58 | 75586 | device\start-relay.ps1
 44C7744F3A3037E8 | 3655 | examples\practilog\AGENTS-relay-section-extract.md
 63A309790F994BF2 | 8564 | examples\practilog\docs\AGENT-RELAY.md
 95297A3ED26EB263 | 917 | examples\practilog\docs\prompt-2026-11-08-relay-b1-task4.md
@@ -33,12 +33,13 @@ E0C4FCB8A430C339 | 33859 | examples\practilog\docs\relay\stage-4-implementation.
 F0CEB20B7E63F9AB | 392 | handoff-2026-11-28.md
 7E8C051613242BB0 | 21940 | handoff-2026-12-17.md
 2487C557D1CA20F7 | 16253 | handoff-2026-12-18-b51.md
+F1484D665E27B4C4 | 11187 | handoff-2026-12-18-b52.md
 34BECA4B8BD8D172 | 8072 | handoff-2026-12-18.md
 8248379B6F557F34 | 21778 | handoff-b49-2026-12-17.md
 329B8856CE5EF059 | 11956 | handoff-b50-2026-12-17.md
-10D518A2E85C93D0 | 404938 | HANDOFF.md
+82411D4C00287431 | 417125 | HANDOFF.md
 64526DDA977D2D71 | 3637 | prompt-agentask-relay-fix-2026-12-18.md
-6FB5E98A406CB4E6 | 74074 | protocol\AGENT-RELAY.md
+A241B6D6DAB3B623 | 76222 | protocol\AGENT-RELAY.md
 7A9F0F01D624E1D0 | 1823 | protocol\practilog-agents-pointer.md
 1821AF57663BA1FD | 1336 | protocol\probe-ws\AGENTS.md
 780B972C438A9F96 | 1995 | protocol\probe-ws\docs\relay.json
@@ -307,7 +308,7 @@ B62C7759DC9808BC | 31152 | reports\skill-backup-2026-12-18\templates\relay-watch
 2A26240F9828F2D7 | 1231 | reports\sync-cc-haha-skill.ps1
 FC5BB76766BCA2D4 | 20486 | scripts\publish-relay.ps1
 8A25614151D72CAD | 4598 | scripts\refresh-manifest.ps1
-234B83CBAA7A8A44 | 298977 | scripts\selftest.ps1
+216541641BE9C7A0 | 304921 | scripts\selftest.ps1
 9F65B82D4F871C62 | 7945 | tool\references\_handoff-b25.md
 63C04AB020331C8B | 7634 | tool\references\claude-code-permissions-2026-11-25.md
 6021F79A81BDDA95 | 6279 | tool\references\claude-project-registry.md
@@ -425,12 +426,14 @@ B6C45ED6EA16C7B9 | 79318 | tool\references\selftest-2026-12-10-b45.txt
 6DCD5EA3BF916113 | 85231 | tool\references\selftest-2026-12-17-b50.txt
 EFD48D052D96B4E9 | 7208 | tool\references\selftest-2026-12-18-b51.md
 3B192236F16FFB2F | 89095 | tool\references\selftest-2026-12-18-b51.txt
+85F378824E07819D | 7347 | tool\references\selftest-2026-12-18-b52.md
+929309D56F94BE5C | 90406 | tool\references\selftest-2026-12-18-b52.txt
 7E231C272E930439 | 3697 | tool\references\selftest-activation-prompt.txt
 62BE637FDE94E8EA | 2667 | tool\references\selftest-install-dryrun.txt
 B4D4D44925FF99F6 | 1664 | tool\references\selftest-install-report.md
-DB3EDB3BA6E91C0B | 59869 | tool\scripts\install-relay.ps1
+8D66CD9373B44979 | 63664 | tool\scripts\install-relay.ps1
 9FBB3AE0DD7565E6 | 21429 | tool\scripts\relay-headless-drill.ps1
-8C440E7FC9141F9F | 49725 | tool\SKILL.md
+528367ED063EDF17 | 50115 | tool\SKILL.md
 70216265A66EE5B7 | 3965 | tool\templates\ACTIVATION-PROMPT.md
 8B360803B53BE283 | 2358 | tool\templates\ACTIVATION-SPAWN-cc-haha.md
 0FDD51090EBF83D0 | 2002 | tool\templates\ACTIVATION-SPAWN-claude-code.md
@@ -438,7 +441,7 @@ DB3EDB3BA6E91C0B | 59869 | tool\scripts\install-relay.ps1
 FDBD67B4162A702F | 3223 | tool\templates\ACTIVATION-SPAWN-mcode.md
 93B850802ADD0362 | 2371 | tool\templates\ACTIVATION-SPAWN-openclaw.md
 991EF64FC4CD5674 | 7245 | tool\templates\ADAPTATION-QUESTIONS.json
-6FB5E98A406CB4E6 | 74074 | tool\templates\AGENT-RELAY.md
+A241B6D6DAB3B623 | 76222 | tool\templates\AGENT-RELAY.md
 4766A654E4439586 | 5099 | tool\templates\AGENTS-RELAY-BLOCK.md
 86ADF22249D21285 | 5997 | tool\templates\RELAY-ADAPTATION.md
 930A5186767436A8 | 55335 | tool\templates\relay-ledger.ps1
@@ -447,4 +450,4 @@ D0D1F46163A27D0A | 48232 | tool\templates\relay-lock.ps1
 882011499729E86C | 7455 | tool\templates\RELAY-SOP.md
 90DFCFEDCA68B8AD | 60439 | tool\templates\relay-spawn.ps1
 B62C7759DC9808BC | 31152 | tool\templates\relay-watch.ps1
-39F8083E82A99CD1 | 74448 | tool\templates\start-relay.ps1
+44CBC08D4AD26F58 | 75586 | tool\templates\start-relay.ps1

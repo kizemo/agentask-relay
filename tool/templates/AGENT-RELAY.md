@@ -982,8 +982,28 @@ doctor 与看门狗**都不自造活判据** —— 活判据只有一份，在 
 
 下游项目里的 `docs\relay\*.ps1` 会比上游旧（实测有一份看门狗落后了一整版）。升级不能靠覆盖，要靠校验和。
 
-- 安装器把每件装置文件的 **sha256 + 字节数**写进 `docs\relay\relay-runtime.json` 的 `devices` 映射。
-- 再次安装时：本地文件 sha **等于**上次记录的 sha ⇒ 本地没被改过 ⇒ 用新模板覆盖升级（`UPGRADE file=… old_sha16=… new_sha16=…`）；
-  不相等（或没有记录）⇒ **保留本地文件**（`KEEP_LOCAL file=…`，进安装报告的 warn 列表），**绝不静默覆盖**。
+- 安装器把每件装置文件的 **sha256 + 字节数 + 状态**写进 `docs\relay\relay-runtime.json` 的 `devices` 映射。
+  状态只有两个取值：`installed`（盘上这份就是安装器写的那份）/ `local_modified`（本地这份与模板不同，安装器保留了它）。
+- 再次安装时：
+  - 上次状态是 `local_modified` ⇒ **继续保留本地文件**（`KEEP_LOCAL file=… reason=previously_local_modified`），除非显式 `-Force`；
+  - 上次状态是 `installed` 且本地 sha **等于**记录的 sha ⇒ 本地没被改过 ⇒ 用新模板覆盖升级（`UPGRADE file=… old_sha16=… new_sha16=…`）；
+  - 本地 sha **不等于**记录的 sha ⇒ 有人在装完之后改过 ⇒ **保留本地文件**（`KEEP_LOCAL file=… reason=differs_from_the_installed_one`），**绝不静默覆盖**；
+  - 没有记录（老描述符 / 首次安装）⇒ 保留本地文件。
 - 起环前启动器逐件比对：漂移 ⇒ `WARN reason=device_drift file=… expected_sha16=… actual_sha16=…`；
-  加 `-StrictDevice` 时改为 `FAIL reason=device_drift` **exit 2**。
+  状态是 `local_modified` ⇒ `WARN reason=device_local_modified file=… actual_sha16=…`；
+  加 `-StrictDevice` 时两者都改为 `FAIL reason=…` **exit 2**。
+
+#### 19.6 本地改动的跨安装保护（B52 修复，2026-12-18）
+
+**判据的漏洞**：早期实现把「盘上文件的 sha」写进 `devices` 映射。人手改过的文件被保留之后，它那**被改过的 sha** 就成了记录里的 sha；
+下一次安装再比对时「本地 sha == 记录 sha」成立 ⇒ 安装器以为这份文件没人动过 ⇒ 用新模板覆盖 ⇒ **人手改的内容被静默清掉**。
+实测序列：装一次 → 改一份装置文件 → 再装（保留，`KEEP_LOCAL`）→ **第三次安装就把它覆盖了**（`UPGRADE`）。
+
+**修法**：记录里另存**状态**（`installed` / `local_modified`），安装与起环都按状态判断，不再让 sha 独自承担「有没有被改过」这件事：
+
+- 安装器写描述符时，用**盘上文件与本次模板**的 sha 比对来定状态（相等 ⇒ `installed`，不等 ⇒ `local_modified`）。
+- 下一次安装先读上次的状态：`local_modified` ⇒ 无条件保留本地（除非 `-Force`）；`installed` ⇒ 才用 sha 判断有没有被改过。
+- 启动器除了比 sha，还读状态：状态是 `local_modified` ⇒ 盘上这份不是出厂件 ⇒ 报 `device_local_modified`（`-StrictDevice` ⇒ FAIL + exit 2）。
+- 老描述符没有状态字段 ⇒ 按 `installed` 读（那份描述符就是按这个规则写的），行为与升级前一致。
+
+**不变式**：人手改过的装置文件，在**任何**次数的重复安装下都不会被静默覆盖；`KEEP_LOCAL` 一次之后，它就一直是本地件，直到人显式 `-Force`。

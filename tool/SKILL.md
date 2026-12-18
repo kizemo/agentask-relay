@@ -112,9 +112,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "<skill目录>\scripts\install-rel
   `-ExpectedProviderId` / `-ExpectedProviderName` 对不上 ⇒ `FAIL reason=provider_mismatch` + `exit 2`（**发生在任何子进程启动之前**）；
   `-Model providerId/modelId` 形式的 providerId ≠ activeId ⇒ `FAIL reason=provider_not_active` + `exit 2`；
   没有期望值时只 `WARN reason=provider_unverified`，不阻断。**任何输出都不打印 apiKey。**
-- **R8 装置按校验和升级**：安装器把每件装置文件的 sha256 + 字节数写进 `docs\relay\relay-runtime.json` 的 `devices` 映射；
-  再装时本地 sha **等于**记录 ⇒ 判定未被本地改动 ⇒ 用新模板覆盖升级（`UPGRADE file=…`）；**不等于** ⇒ **保留本地**（`KEEP_LOCAL file=…`，进安装报告 warn 列表），绝不静默覆盖。
-  起环前启动器逐件比对，漂移 ⇒ `WARN reason=device_drift file=… expected_sha16=… actual_sha16=…`（加 `-StrictDevice` 改为 FAIL + `exit 2`）。
+- **R8 装置按校验和升级**：安装器把每件装置文件的 sha256 + 字节数 + **状态**写进 `docs\relay\relay-runtime.json` 的 `devices` 映射；
+  状态 = `installed`（盘上这份就是出厂件）/ `local_modified`（本地这份被改过、安装器保留了它）。
+  再装时：**上次状态是 `local_modified` ⇒ 继续保留本地**（`KEEP_LOCAL file=… reason=previously_local_modified`）；
+  上次是 `installed` 且本地 sha **等于**记录 ⇒ 用新模板覆盖升级（`UPGRADE file=…`）；**不等于** ⇒ **保留本地**（`KEEP_LOCAL file=… reason=differs_from_the_installed_one`，进安装报告 warn 列表），绝不静默覆盖。
+  起环前启动器逐件比对，漂移 ⇒ `WARN reason=device_drift file=… expected_sha16=… actual_sha16=…`；状态是 `local_modified` ⇒ `WARN reason=device_local_modified file=…`（加 `-StrictDevice` 两者都改为 FAIL + `exit 2`）。
 
 ```powershell
 # 单查链况（一次调用即知链在跑 / 跑完 / 卡住）

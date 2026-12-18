@@ -3689,3 +3689,42 @@ b45 判别性（好/坏样本各跑一次）：① **分叉机检** —— 同�
 **本轮留证**：raw `tool\references\selftest-2026-12-18-b51.txt` ＋ 摘要 `tool\references\selftest-2026-12-18-b51.md` ＋ 本轮交接 `handoff-2026-12-18-b51.md` ＋ 项目内技能备份 `reports\skill-backup-2026-12-18\` ＋ ecclaw 侧回执（`F:\soft\00selfmade\ecclaw\handoff-ecclaw-relay-c53-start-2026-12-18.md` 末尾「上游已吸收的条目（agentask-relay B51，2026-12-18）」段）。接力 prompt 按用户口径写在回答正文里、**不另建文件**。
 
 **下一环候选**：① **真链验收**（本轮全部证据都是夹具级）：真链跑一环，验证末环结束**无人在场**也能拿到 `chain-status.json` + handoff/prompt 自动更新 + 桌面通知；② **429 真实文本取证**：用真 provider 的 429 报错文本验 `QUOTA_CLASS` 分类（尤其日/周额度 vs 5 小时块）；③ **R7 真链取证**：起环带 `-ExpectedProviderId`，验证「同名同 URL 不同 key」被在起环前拦住；④ **装置升级多层序列**：跑 `UPGRADE` → `KEEP_LOCAL` → 再装的完整序列，确认三层语义；⑤ **ecclaw 侧装置按 R8 校验和重装**（**不要手工覆盖**）；⑥ 沿用未结项：B49 候选①（真链自动接管验收）、②（回合信号真运行时取证）、锁 permit TTL 可配化（人工验收点）、看门狗 `-AutoRespawn`、F7 的 capture 两文件改读描述符、F8（ecclaw 侧）。
+
+### B52（2026-12-18 装置升级多层序列：第三次安装静默覆盖人手改动 ⇒ 描述符加状态字段）
+
+**背景**：B51 交付了 R8「装置按校验和升级 ＋ 绝不静默覆盖人工改动」（安装器把每件装置文件的 sha256 写进 `docs\relay\relay-runtime.json` 的 `devices` 映射；再装时盘上 sha == 记录 ⇒ `UPGRADE` 覆盖升级，不等 ⇒ `KEEP_LOCAL` 保留）。但 B51 台账**自己写了**：这条保护「只有一层安装深度」、**多层安装序列未实跑** —— 本轮做 B51「下一环候选 ④」。
+
+**本轮裁决**：选题 = HANDOFF「下一环候选 ④ 装置升级多层序列」。先**复现**再决定改法：跑三层安装序列（装 → 人手改一件装置件 → 再装 → 再装），看第 3 次安装到底做了什么。复现出的缺陷按「根因明确 + 代价可逆 + 有判别性测试兜底」**直接修**（用户既定偏好：明显 bug 不发问卷）。**不碰人工验收点**：锁 permit TTL、看门狗 `-AutoRespawn` 默认值、发版。
+
+**抓到的真缺陷（先复现、再定位）**：
+- **好的一面（反证有效）**：第 2 次安装确实 `KEEP_LOCAL` 保留了人手改动（`reason=differs_from_the_installed_one`），B51 的**第一层**保护是有效的。
+- **坏的一面**：第 3 次安装打印 `UPGRADE file=relay-watch.ps1 old_sha16=ea390a1a… new_sha16=b62c7759…` ⇒ **人手改动被静默覆盖**（复现脚本实测 `LOCAL_EDIT_SURVIVED_3_INSTALLS=False`）。
+- **根因**：sha 独自承担「有没有被改过」这一件事。第 2 次安装把**被改过的 sha** 当成「已安装基线」写进描述符 ⇒ 第 3 次安装看到「盘上 sha == 记录 sha」⇒ 判定「没人动过」⇒ 覆盖。**sha 说的是「当前是什么」，不是「是不是官方的」** —— 这一条同时解释了为什么启动器也看不出漂移（启动器只比盘上 sha 与记录 sha，两者相等 ⇒ 无漂移）。
+
+**实施（真源 `tool\templates\`，`device\` 逐字镜像）**：
+1. **描述符加状态字段**：`docs\relay\relay-runtime.json` 的 `devices[name]` 由 `{sha256, bytes}` 扩成 `{sha256, bytes, state, template_sha256}`。`state` ∈ {`installed`, `local_modified`}，由「**盘上文件 sha vs 本次模板 sha**」比对得出（不抄上一轮）；`sha256` 仍是**盘上** sha（不改既有字段语义 ⇒ 启动器与既有断言不受影响）。
+2. **安装规则按状态分流**（`tool\scripts\install-relay.ps1` 的 `Install-File` 新增 `-RecordedState`）：`local_modified` ⇒ **无条件 `KEEP_LOCAL reason=previously_local_modified`**（任意次安装都保留，除非 `-Force`）；`installed` 且盘上 sha == 记录 sha ⇒ `UPGRADE`；盘上 sha != 记录 sha / 无记录 ⇒ `KEEP_LOCAL reason=differs_from_the_installed_one`；`-Force` ⇒ 一律覆盖（显式出口）。
+3. **老描述符兼容**：无 `state` 的旧描述符读作 `installed`（即「该描述符写下时的规则」）⇒ 不破坏既有安装路径。
+4. **启动器识别**（`tool\templates\start-relay.ps1` ≡ `device\start-relay.ps1`）：设备检查读 `state`，`local_modified` ⇒ `WARN reason=device_local_modified file=… actual_sha16=…`；`-StrictDevice` ⇒ `FAIL reason=device_local_modified` + **exit 2**（默认只 WARN，与既有 `device_drift` 同级，不擅自把告警升成闸门）。
+5. **文档**：两份 `AGENT-RELAY.md`（≡ `tool\templates\`）§19.5 改写（状态语义 + 三条安装规则 + 两种启动器告警）、**新增 §19.6**（漏洞与修法）；`tool\SKILL.md` 的 R8 那一条补状态语义与 `device_local_modified`。
+6. **自测**：`scripts\selftest.ps1` 新增 `case b52` 块（**14 条断言**）：升级正控 / 三层保留 / 描述符状态 / 启动器识别 / `-Force` 显式出口。
+
+**镜像 sha16（盘上回读）**：start-relay `44CBC08D4AD26F58`:75586（`device\` ≡ `tool\templates\` 逐字一致）· AGENT-RELAY.md `A241B6D6DAB3B623`:76222（两份逐字一致）· 其余五件装置件 sha 不变（relay-lock `D0D1F46163A27D0A`:48232 · relay-ledger `930A5186767436A8`:55335 · relay-spawn `90DFCFEDCA68B8AD`:60439 · relay-watch `B62C7759DC9808BC`:31152 · relay-notify `7E780F0563FC332B`:16259）· 安装器 `tool\scripts\install-relay.ps1` `8D66CD9373B44979`:63664 · `tool\SKILL.md` `528367ED063EDF17`:50115。
+
+**自测（家规 1，2026-12-18 真跑）**：`pwsh -NoProfile -File scripts\selftest.ps1 -EvidencePath tool\references\selftest-2026-12-18-b52.txt` ⇒ **进程退出码 0，SUITE_END pass=848 fail=0**（基线 834 → 848，+14，基线未回退；`case b52` 新增 **14** 条断言，盘上 `CASE_FAIL` 计数 = **0**、`CASE_PASS` 总数 848）；运行根 `%TEMP%\agentask-relay-selftest\20261218-153946`，起讫 `15:39:46` → `15:48:16`（8 分 30 秒）；raw 留证 `tool\references\selftest-2026-12-18-b52.txt`（90406 B / 964 行 / LF / 无 BOM，sha16 `929309D56F94BE5C`），摘要 `tool\references\selftest-2026-12-18-b52.md`（7347 B，sha16 `85F378824E07819D`）。
+
+**判别性（好/坏样本各跑一次）**：① **升级正控** —— 随包模板变了、盘上文件没人动过 ⇒ 仍然 `UPGRADE file=relay-watch.ps1` 并装成新模板（修法**没有把正常升级堵死**）。② **三层保留** —— 第 2 次 `KEEP_LOCAL reason=differs_from_the_installed_one`、第 3 次 `KEEP_LOCAL reason=previously_local_modified` ⇒ 人手改的内容**活着**（`LOCAL_EDIT_SURVIVED_3_INSTALLS=True`）。③ **描述符状态** —— 被改过的那件记 `state=local_modified`，没被改过的那件记 `state=installed`（不误伤）。④ **启动器** —— 默认 `WARN reason=device_local_modified`；`-StrictDevice` ⇒ `FAIL reason=device_local_modified` + exit 2。⑤ **`-Force` 显式出口** —— 加 `-Force` ⇒ 覆盖本地改动、状态回到 `installed`（人要升级时有路可走）。
+
+**本轮抓到的缺陷与处置**：① **D1（产品缺陷）第三次安装静默覆盖人手改动** —— 根因见上；处置 = 描述符加状态字段 + 安装规则按状态分流 + 启动器识别。② **D2（本轮自己踩的坑）** 只给 `Install-File` 加了 `-RecordedState` **参数**却没在 6 个调用点传 ⇒ 描述符已写 `state=local_modified`、安装规则仍走旧 sha 判据 ⇒ 第 3 次安装照样覆盖（**看起来修好了、行为没变**）⇒ 6 个调用点逐个补传，并用 `b52_the_third_install_still_keeps_the_local_edit` 专门锁死这一层（它红 = 调用点漏了）。
+
+**发布与门禁（家规 2 + 4）**：`publish-relay.ps1 -Direction publish` ⇒ `RESULT DIRECTION=publish STATUS=OK fail=0 warn=2`（2 条 `SNAPSHOT_DRIFT` 属**预期**，家规 8）；`-Direction verify` ⇒ `STATUS=OK fail=0 warn=2`；`refresh-manifest.ps1` ⇒ `verdict=PASS`、`FILE_COUNT=449`、`ENTRY_COUNT=449`、`INVARIANT_OK=True`、`BOM_FILES=0`、`PS1_NON_ASCII_FILES=0`、`MD_TXT_CR_TOTAL=0`、`CHANGE_COUNT=11`（**FILE_COUNT / ENTRY_COUNT 以本段落盘后的最后一次刷新为准**）。
+
+**skill 根（发布后盘上回读）——本轮抓到一个真问题**：**不带参数直接跑 `publish-relay.ps1`，探针只认「双层嵌套」的旧 profile 形态**（`<drive>\Users\<user>\.minimax\.minimax`），**认不出本机 MiniMax Code 的活 profile 根** `D:\Users\Duanyi\.minimax\skills\agentask-relay`（`activeDataDir` 就在 `D:\Users\Duanyi\.minimax`，而 `MAVIS_DATA_DIR` / `MINIMAX_DATA_DIR` 未设 ⇒ 探针走不到）⇒ **首次 publish 之后** `D:\Users\Duanyi\.minimax\skills\` 与 `D:\Users\Duanyi\.claude\skills\` **仍是 B51 旧版**（140 件、SKILL.md sha16 `8C440E7FC9141F9F`、两份 B52 新留证 MISSING）⇒ **门禁全绿但活根没更新**。改用 `RELAY_PORT_SKILL_ROOT` + `RELAY_PORT_MIRROR_ROOTS` **显式钉住五个根**再 publish ⇒ 五个根**全部 142 件、逐件同集**：MiniMax Code 活根 `D:\Users\Duanyi\.minimax\skills\agentask-relay`、publish 探针命中的那个根 `E:\Users\Duanyi\.minimax\.minimax\skills\agentask-relay`、cc-haha 三处 `C:\Users\Duanyi\.claude\…` / `D:\Users\Duanyi\.claude\…` / `E:\Users\Duanyi\.claude\…` —— 全部 `SKILL.md` sha16 `528367ED063EDF17`、安装器 `8D66CD9373B44979`、启动器 `44CBC08D4AD26F58`、协议 `A241B6D6DAB3B623`，两份 B52 新留证逐根到位；verify 对同样的五个根 `mirror_in_sync`。
+
+**未实施 / 未验证（不得声称已修）**：**未做真链实跑** —— 套件从不调用 `session_create`，本批全部证据来自**自造夹具**（真安装器、真描述符、真启动器、真闸门）；**未改**：锁 permit TTL（人工验收点）、看门狗 `-AutoRespawn`（默认关是有意的）、F7 的 capture 两文件改读描述符、F8（ecclaw 侧）；`examples\practilog\docs\relay\` 历史快照**故意不同步**（家规 8）⇒ publish 的 `SNAPSHOT_DRIFT` warn 属**预期**；`state` 只有二值（不记「谁改的/改了什么/什么时候」），`local_modified` 一旦成立就**永久保留**，想换官方件必须显式 `-Force`；**老描述符（无 `state`）只保一层**（第 1 次安装仍 `KEEP_LOCAL`，写回描述符后才有 `state`）；**发版**属人工。
+
+**本轮工具坑**：① 「**函数签名 + 调用点 + 描述符写入**」三处必须**同时**落地，漏一处就退化成老行为而且**看起来已经修好** ⇒ 这类改动必须有**判别性用例**（本案：`b52_the_third_install_still_keeps_the_local_edit`）；② bash 内联 CJK 会被静默改码 ⇒ 中文串只能用 `edit` / `write` 写入；③ `Set-Location` 后写文件、`Remove-Item` 被硬安全策略拦 ⇒ 一律绝对路径、夹具用唯一目录名；④ 同一文件的多个 `edit` 不能并行；⑤ `.ps1` 断言里不能写中文串；⑥ `-match` 是正则 ⇒ 断言源码字面量用 `.Contains()`；⑦ 启动器每次运行 45–55 s（CIM 主机探测 38 s）⇒ 本轮新增 2 次启动器用例明显拉长自测；⑧ 被取消的自测会遗留夹具进程抢 CPU ⇒ 复跑前先清理；⑨ `refresh-manifest.ps1` 递归扫描全仓 ⇒ **HANDOFF.md 必须先落盘再刷清单**；⑩ 新增 `tool\references\*` 留证后要**再跑一次 publish**；⑪ 插件 hook 持续推送跨项目交接卡 ⇒ **不读**（家规 6）；⑫ `git push` 遇 `schannels: failed to receive handshake` ⇒ 一次性 `git -c http.proxy= -c https.proxy= push origin main`；⑬ **publish 全绿 ≠ 活根已更新** —— 探针只认 `<drive>\Users\<user>\.minimax\.minimax` 的**双层嵌套**旧形态，认不出本机 MiniMax Code 的活根 `<activeDataDir>\skills\`（`MAVIS_DATA_DIR` / `MINIMAX_DATA_DIR` 未设时探针根本走不到）⇒ 每轮发布**必须**显式钉 `RELAY_PORT_SKILL_ROOT` + `RELAY_PORT_MIRROR_ROOTS`，并在发布后**盘上回读每个根的 sha16**（本轮首次 publish 后两个根仍停在 B51 旧版，门禁却全绿 ⇒ 光看 `STATUS=OK fail=0` 会误判「已生效」）。
+
+**本轮留证**：raw `tool\references\selftest-2026-12-18-b52.txt` ＋ 摘要 `tool\references\selftest-2026-12-18-b52.md` ＋ 本轮交接 `handoff-2026-12-18-b52.md`。接力 prompt 按用户口径写在回答正文里、**不另建文件**。
+
+**下一环候选**：① **真链验收**（继承 B51 候选①）：真链跑一环，验证末环结束**无人在场**也能拿到 `chain-status.json` + handoff/prompt 自动更新 + 桌面通知；② **429 真实文本取证**（继承 B51 候选②）；③ **R7 真链取证**（继承 B51 候选③）；④ **ecclaw 侧装置按 R8 校验和重装**（继承 B51 候选⑤，**不要手工覆盖**）；⑤ **描述符升级路径**：`state` 之外再记「谁改的/什么时候」，或给 `local_modified` 加「官方件已发布新版本」的提示（当前 `local_modified` 是**永久保留**，人不主动 `-Force` 就一直用旧件）；⑥ 沿用未结项：B49 候选①（真链自动接管验收）、②（回合信号真运行时取证）、锁 permit TTL 可配化（人工验收点）、看门狗 `-AutoRespawn`、F7 的 capture 两文件改读描述符、F8（ecclaw 侧）。

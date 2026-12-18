@@ -297,15 +297,40 @@ function Get-RecordedDeviceSha {
   return $sha.Trim().ToLowerInvariant()
 }
 
+# The state of a device file as the LAST install left it:
+#   'installed'       the file on disk was the template the installer wrote
+#   'local_modified'  the local copy differs from the template and was kept
+# The state is what keeps a local change safe across installs. Without it the
+# sha of a changed file looks exactly like the sha of an untouched one, and
+# the NEXT install reads that as "nobody touched it" and overwrites the
+# change. An older descriptor carries no state: it is read as 'installed',
+# which is the rule that descriptor was written under.
+function Get-RecordedDeviceState {
+  param($Descriptor, [string]$Name)
+  if ($null -eq $Descriptor) { return '' }
+  $devMap = $null
+  try { $devMap = $Descriptor.devices } catch { $devMap = $null }
+  if ($null -eq $devMap) { return '' }
+  $prop = $null
+  try { $prop = $devMap.PSObject.Properties[$Name] } catch { $prop = $null }
+  if ($null -eq $prop) { return '' }
+  $state = ''
+  try { $state = [string]$prop.Value.state } catch { $state = '' }
+  return $state.Trim().ToLowerInvariant()
+}
+
 # Installs one file. A device file (-DeviceFile) follows the sha rule:
-#   absent locally              -> COPY (a plain install)
-#   present, sha == recorded    -> UPGRADE (the new template is written over it)
-#   present, sha != recorded    -> KEEP_LOCAL (the local copy was changed and
-#                                  is never overwritten silently; -Force does)
+#   absent locally                 -> COPY (a plain install)
+#   recorded 'local_modified'      -> KEEP_LOCAL (the last install already
+#                                     found a local change here, so it stays
+#                                     local until -Force overwrites it)
+#   present, sha == recorded       -> UPGRADE (the new template is written over it)
+#   present, sha != recorded       -> KEEP_LOCAL (the local copy was changed and
+#                                     is never overwritten silently; -Force does)
 # A file that is not a device file keeps the old rule: it is kept unless
 # -Force is given.
 function Install-File {
-  param([string]$Src, [string]$Dst, [string]$Label, [string]$RecordedSha = '', [switch]$DeviceFile)
+  param([string]$Src, [string]$Dst, [string]$Label, [string]$RecordedSha = '', [string]$RecordedState = '', [switch]$DeviceFile)
   if (-not (Test-Path -LiteralPath $Src)) { Warn "reason=template_missing file=$Label src=$Src"; return 'missing' }
   if (Test-Path -LiteralPath $Dst) {
     $ha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Src).Hash
@@ -318,7 +343,17 @@ function Install-File {
       $localSha = $hb.Trim().ToLowerInvariant()
       $recSha = ''
       if (-not [string]::IsNullOrWhiteSpace($RecordedSha)) { $recSha = $RecordedSha.Trim().ToLowerInvariant() }
-      if ($recSha -ne '' -and $recSha -eq $localSha) {
+      $recState = ''
+      if (-not [string]::IsNullOrWhiteSpace($RecordedState)) { $recState = $RecordedState.Trim().ToLowerInvariant() }
+      if ($recState -eq 'local_modified') {
+        # The previous install already found a local change here and kept it.
+        # It stays local: an edit somebody made by hand is never overwritten
+        # by a later install. -Force is the explicit way out.
+        if (-not $Force) {
+          Warn "KEEP_LOCAL file=$Label local_sha16=$($localSha.Substring(0,16)) reason=previously_local_modified hint=the_local_copy_was_changed_before_and_is_kept_until_the_kit_is_reinstalled_with_-Force"
+          return 'kept'
+        }
+      } elseif ($recSha -ne '' -and $recSha -eq $localSha) {
         # Nobody touched the file since the last install: the new template is
         # written over it and the old and the new sha are both reported.
         Copy-Item -LiteralPath $Src -Destination $Dst -Force
@@ -327,7 +362,7 @@ function Install-File {
         return 'upgraded'
       }
       if (-not $Force) {
-        Warn "KEEP_LOCAL file=$Label local_sha16=$($localSha.Substring(0,16)) hint=the_local_copy_differs_from_the_installed_one_it_is_kept"
+        Warn "KEEP_LOCAL file=$Label local_sha16=$($localSha.Substring(0,16)) reason=differs_from_the_installed_one hint=the_local_copy_differs_from_the_installed_one_it_is_kept"
         return 'kept'
       }
     } elseif (-not $Force) {
@@ -733,14 +768,14 @@ if (Test-Path -LiteralPath $prevDescriptorPath -PathType Leaf) {
   }
 }
 
-Install-File -Src (Join-Path $templateDir 'relay-lock.ps1') -Dst $relayLockPath -Label 'relay-lock.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-lock.ps1') | Out-Null
-Install-File -Src (Join-Path $templateDir 'start-relay.ps1') -Dst $relayStartPath -Label 'start-relay.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'start-relay.ps1') | Out-Null
-Install-File -Src (Join-Path $templateDir 'relay-ledger.ps1') -Dst $relayLedgerPath -Label 'relay-ledger.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-ledger.ps1') | Out-Null
-Install-File -Src (Join-Path $templateDir 'relay-spawn.ps1') -Dst $relaySpawnPath -Label 'relay-spawn.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-spawn.ps1') | Out-Null
-Install-File -Src (Join-Path $templateDir 'relay-watch.ps1') -Dst $relayWatchPath -Label 'relay-watch.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-watch.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-lock.ps1') -Dst $relayLockPath -Label 'relay-lock.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-lock.ps1') -RecordedState (Get-RecordedDeviceState -Descriptor $prevDescriptor -Name 'relay-lock.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'start-relay.ps1') -Dst $relayStartPath -Label 'start-relay.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'start-relay.ps1') -RecordedState (Get-RecordedDeviceState -Descriptor $prevDescriptor -Name 'start-relay.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-ledger.ps1') -Dst $relayLedgerPath -Label 'relay-ledger.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-ledger.ps1') -RecordedState (Get-RecordedDeviceState -Descriptor $prevDescriptor -Name 'relay-ledger.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-spawn.ps1') -Dst $relaySpawnPath -Label 'relay-spawn.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-spawn.ps1') -RecordedState (Get-RecordedDeviceState -Descriptor $prevDescriptor -Name 'relay-spawn.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-watch.ps1') -Dst $relayWatchPath -Label 'relay-watch.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-watch.ps1') -RecordedState (Get-RecordedDeviceState -Descriptor $prevDescriptor -Name 'relay-watch.ps1') | Out-Null
 # The announcer is optional: when its template is not in the kit, the file is
 # skipped with a warning and the install still succeeds.
-Install-File -Src (Join-Path $templateDir 'relay-notify.ps1') -Dst $relayNotifyPath -Label 'relay-notify.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-notify.ps1') | Out-Null
+Install-File -Src (Join-Path $templateDir 'relay-notify.ps1') -Dst $relayNotifyPath -Label 'relay-notify.ps1' -DeviceFile -RecordedSha (Get-RecordedDeviceSha -Descriptor $prevDescriptor -Name 'relay-notify.ps1') -RecordedState (Get-RecordedDeviceState -Descriptor $prevDescriptor -Name 'relay-notify.ps1') | Out-Null
 Install-File -Src (Join-Path $templateDir 'AGENT-RELAY.md') -Dst $agentRelayPath -Label 'AGENT-RELAY.md' | Out-Null
 if (Test-Path -LiteralPath (Join-Path $templateDir 'RELAY-SOP.md')) {
   Install-File -Src (Join-Path $templateDir 'RELAY-SOP.md') -Dst $sopPath -Label 'RELAY-SOP.md' | Out-Null
@@ -1102,11 +1137,15 @@ $nextLinkMode = 'session_tool'
 if ($Runtime -eq 'claude-code' -or $Runtime -eq 'codex' -or $Runtime -eq 'cc-haha') { $nextLinkMode = 'cli_driver' }
 elseif ($Runtime -eq 'openclaw') { $nextLinkMode = 'sessions_spawn_tool' }
 # The devices map is the sha of every device file AS IT IS ON DISK after this
-# install. The launcher compares the files with that record before it starts a
-# chain, and the next install compares them again: a file whose sha still
-# matches the record was not touched and can be upgraded, a file whose sha
-# differs was changed locally and is kept. A file that is not on disk (a
-# template the kit does not ship) has no entry.
+# install, plus the STATE of that file. The launcher compares the files with
+# that record before it starts a chain, and the next install compares them
+# again: a file whose sha still matches the record was not touched and can be
+# upgraded, a file whose sha differs was changed locally and is kept. The
+# state is what keeps that decision true across installs: without it the sha
+# of a changed file looks exactly like the sha of an untouched one, and the
+# next install would read that as "nobody touched it" and overwrite the
+# change. A file that is not on disk (a template the kit does not ship) has no
+# entry.
 $deviceRecordFiles = @('start-relay.ps1', 'relay-lock.ps1', 'relay-ledger.ps1', 'relay-spawn.ps1', 'relay-watch.ps1', 'relay-notify.ps1')
 $devicesMap = [ordered]@{}
 foreach ($deviceFileName in $deviceRecordFiles) {
@@ -1118,7 +1157,20 @@ foreach ($deviceFileName in $deviceRecordFiles) {
   } catch {
     continue
   }
-  $devicesMap[$deviceFileName] = [ordered]@{ sha256 = $deviceSha; bytes = $deviceBytes }
+  # The sha of the template this install ships. The file on disk is compared
+  # with it: equal means the file on disk IS the shipped one (state
+  # 'installed'), different means the local copy differs from the template
+  # and was kept (state 'local_modified'). A template that is not in the kit
+  # has no sha to compare with, and the file is then treated as local: it is
+  # never overwritten without -Force.
+  $deviceTemplateSha = ''
+  $deviceTemplatePath = Join-Path $templateDir $deviceFileName
+  if (Test-Path -LiteralPath $deviceTemplatePath -PathType Leaf) {
+    try { $deviceTemplateSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $deviceTemplatePath).Hash.Trim().ToLowerInvariant() } catch { $deviceTemplateSha = '' }
+  }
+  $deviceState = 'local_modified'
+  if ($deviceTemplateSha -ne '' -and $deviceTemplateSha -eq $deviceSha) { $deviceState = 'installed' }
+  $devicesMap[$deviceFileName] = [ordered]@{ sha256 = $deviceSha; bytes = $deviceBytes; state = $deviceState; template_sha256 = $deviceTemplateSha }
 }
 $descriptor = [ordered]@{
   runtime        = $Runtime

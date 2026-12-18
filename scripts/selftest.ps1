@@ -3586,6 +3586,68 @@ try {
 } finally {
   if ([string]::IsNullOrWhiteSpace([string]$oldCfg51)) { Remove-Item Env:\CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue } else { $env:CLAUDE_CONFIG_DIR = $oldCfg51 }
 }
+# B52 (R8): a device file that was changed on the spot stays local across
+# installs. The state travels in the descriptor, the launcher sees it, and a
+# kit that ships a new template still upgrades the files nobody touched.
+$kit52 = Join-Path $script:root 'kit-b52'
+New-Item -ItemType Directory -Path (Join-Path $kit52 'scripts') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $kit52 'templates') -Force | Out-Null
+Copy-Item -LiteralPath $installer -Destination (Join-Path $kit52 'scripts\install-relay.ps1') -Force
+Copy-Item -Path (Join-Path $tplDir '*') -Destination (Join-Path $kit52 'templates') -Force
+$kitInstaller52 = Join-Path $kit52 'scripts\install-relay.ps1'
+$kitWatch52 = Join-Path $kit52 'templates\relay-watch.ps1'
+
+# (a) an untouched file is upgraded when the kit ships a new template
+$r52u = New-Repo 'repo-b52-upgrade'
+Set-Content -LiteralPath (Join-Path $r52u 'docs\plan-52.md') -Value '# plan 52' -Encoding utf8
+$cu52 = Run $kitInstaller52 @('-RepoRoot', $r52u, '-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b52_the_kit_installs' ($cu52.Code -eq 0 -and $cu52.Text -match 'INSTALL_VERDICT=PASS') ('exit=' + $cu52.Code)
+$watch52 = Join-Path $r52u 'docs\relay\relay-watch.ps1'
+$tplSha52 = (Get-FileHash -LiteralPath $kitWatch52 -Algorithm SHA256).Hash
+Check 'b52_the_installed_device_is_the_template' ((Get-FileHash -LiteralPath $watch52 -Algorithm SHA256).Hash -eq $tplSha52) ''
+[IO.File]::AppendAllText($kitWatch52, "`n# new template version b52`n", (New-Object Text.UTF8Encoding($false)))
+$cu52b = Run $kitInstaller52 @('-RepoRoot', $r52u, '-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b52_a_new_template_upgrades_an_untouched_device' ($cu52b.Text -match 'UPGRADE file=relay-watch\.ps1') ('line=' + ((($cu52b.Text -split "`n") | Where-Object { $_ -match 'UPGRADE|KEEP_LOCAL' } | Select-Object -First 1)))
+Check 'b52_the_upgraded_device_is_the_new_template' ((Get-FileHash -LiteralPath $watch52 -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $kitWatch52 -Algorithm SHA256).Hash) ''
+
+# (b) a device file that was changed on the spot stays local, install after install
+$r52 = New-Repo 'repo-b52-local'
+Set-Content -LiteralPath (Join-Path $r52 'docs\plan-52.md') -Value '# plan 52' -Encoding utf8
+$c52 = Run $installer @('-RepoRoot', $r52, '-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b52_the_kit_installs_for_the_local_case' ($c52.Code -eq 0 -and $c52.Text -match 'INSTALL_VERDICT=PASS') ('exit=' + $c52.Code)
+$local52 = Join-Path $r52 'docs\relay\relay-watch.ps1'
+$desc52Path = Join-Path $r52 'docs\relay\relay-runtime.json'
+[IO.File]::AppendAllText($local52, "`n# local edit b52`n", (New-Object Text.UTF8Encoding($false)))
+$editSha52 = (Get-FileHash -LiteralPath $local52 -Algorithm SHA256).Hash
+$c52b = Run $installer @('-RepoRoot', $r52, '-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b52_the_second_install_keeps_the_local_edit' ((Get-FileHash -LiteralPath $local52 -Algorithm SHA256).Hash -eq $editSha52) ''
+$c52c = Run $installer @('-RepoRoot', $r52, '-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-MaxStages', '2', '-Runtime', 'claude-code')
+Check 'b52_the_third_install_still_keeps_the_local_edit' ((Get-FileHash -LiteralPath $local52 -Algorithm SHA256).Hash -eq $editSha52) ('sha16=' + ((Get-FileHash -LiteralPath $local52 -Algorithm SHA256).Hash.Substring(0,16)))
+Check 'b52_the_third_install_says_why' ($c52c.Text -match 'KEEP_LOCAL file=relay-watch\.ps1' -and $c52c.Text -match 'previously_local_modified') ('line=' + ((($c52c.Text -split "`n") | Where-Object { $_ -match 'KEEP_LOCAL' } | Select-Object -First 1)))
+$d52 = $null
+if (Test-Path -LiteralPath $desc52Path) { $d52 = Get-Content -LiteralPath $desc52Path -Raw -Encoding UTF8 | ConvertFrom-Json }
+$state52 = ''
+if ($null -ne $d52 -and $null -ne $d52.devices) { try { $state52 = [string]$d52.devices.'relay-watch.ps1'.state } catch { $state52 = '' } }
+Check 'b52_the_descriptor_remembers_the_local_change' ($state52 -eq 'local_modified') ('state=' + $state52)
+$stateLock52 = ''
+if ($null -ne $d52 -and $null -ne $d52.devices) { try { $stateLock52 = [string]$d52.devices.'relay-lock.ps1'.state } catch { $stateLock52 = '' } }
+Check 'b52_the_descriptor_marks_the_untouched_files' ($stateLock52 -eq 'installed') ('state=' + $stateLock52)
+
+# (c) the launcher sees the local change
+$run52 = Run (Join-Path $r52 'docs\relay\start-relay.ps1') @('-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-DryRun')
+Check 'b52_the_launcher_names_the_local_change' ($run52.Text -match 'device_local_modified') ('line=' + ((($run52.Text -split "`n") | Where-Object { $_ -match 'device_local_modified|DEVICE_SHA' } | Select-Object -First 1)))
+$run52s = Run (Join-Path $r52 'docs\relay\start-relay.ps1') @('-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-DryRun', '-StrictDevice')
+Check 'b52_the_strict_launcher_stops_on_the_local_change' ($run52s.Code -eq 2 -and $run52s.Text -match 'FAIL reason=device_local_modified') ('exit=' + $run52s.Code)
+
+# (d) -Force is the explicit way out
+$c52d = Run $installer @('-RepoRoot', $r52, '-Target', 'b52 batch', '-PlanDoc', 'docs\plan-52.md', '-MaxStages', '2', '-Runtime', 'claude-code', '-Force')
+Check 'b52_force_overwrites_the_local_change' ((Get-FileHash -LiteralPath $local52 -Algorithm SHA256).Hash -ne $editSha52) ''
+$d52b = $null
+if (Test-Path -LiteralPath $desc52Path) { $d52b = Get-Content -LiteralPath $desc52Path -Raw -Encoding UTF8 | ConvertFrom-Json }
+$state52b = ''
+if ($null -ne $d52b -and $null -ne $d52b.devices) { try { $state52b = [string]$d52b.devices.'relay-watch.ps1'.state } catch { $state52b = '' } }
+Check 'b52_the_descriptor_marks_the_forced_file_installed_again' ($state52b -eq 'installed') ('state=' + $state52b)
+
 # --- verdict -------------------------------------------------------------------
 Say ('SUITE_END pass=' + $script:pass + ' fail=' + $script:fail + ' root=' + $script:root)
 Say ('MANUAL_STEP real_session_activation: this suite never calls session_create. One live chain per changed ' +

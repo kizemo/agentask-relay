@@ -196,13 +196,16 @@ if (Test-Path -LiteralPath $descriptorPath -PathType Leaf) {
   }
 }
 # --- 1b1. device file drift check (R8) -----------------------------------------
-# The installer records the sha256 and the byte count of every device file it
-# wrote into docs\relay\relay-runtime.json, under the devices map. The
+# The installer records the sha256, the byte count and the STATE of every
+# device file into docs\relay\relay-runtime.json, under the devices map. The
 # launcher compares the files on disk with that record BEFORE it starts a
 # chain: a file whose sha no longer matches the installed one was changed
 # locally, and a chain that runs on a changed device file is a chain whose
-# behaviour nobody can account for. An older install has no devices map: the
-# check is then skipped, never a stop.
+# behaviour nobody can account for. The state covers the other half of the
+# same truth: a file the installer already kept because it was changed on the
+# spot still matches the recorded sha (the record holds the changed file), so
+# only the state says that the device on disk is not the shipped one. An older
+# install has no devices map: the check is then skipped, never a stop.
 $deviceDevices = $null
 if ($null -ne $descriptor) {
   try { $deviceDevices = $descriptor.devices } catch { $deviceDevices = $null }
@@ -215,7 +218,9 @@ if ($null -eq $deviceDevices) {
   foreach ($deviceName in $deviceNames) {
     $expectedSha = ''
     try { $expectedSha = ([string]$deviceDevices.PSObject.Properties[$deviceName].Value.sha256).Trim().ToLowerInvariant() } catch { $expectedSha = '' }
-    if ($expectedSha -eq '') { continue }
+    $deviceState = ''
+    try { $deviceState = ([string]$deviceDevices.PSObject.Properties[$deviceName].Value.state).Trim().ToLowerInvariant() } catch { $deviceState = '' }
+    if ($expectedSha -eq '' -and $deviceState -eq '') { continue }
     $deviceFile = Join-Path $PSScriptRoot $deviceName
     if (-not (Test-Path -LiteralPath $deviceFile -PathType Leaf)) {
       Say "WARN reason=device_file_missing file=$deviceName"
@@ -229,6 +234,17 @@ if ($null -eq $deviceDevices) {
     }
     $expectedSha16 = $expectedSha.Substring(0, [Math]::Min(16, $expectedSha.Length))
     $actualSha16 = $actualSha.Substring(0, [Math]::Min(16, $actualSha.Length))
+    if ($deviceState -eq 'local_modified') {
+      # The installer already found this file changed on the spot and kept it,
+      # so the device on disk is not the shipped one. A chain that runs on it
+      # is a chain whose behaviour nobody can account for.
+      Say "WARN reason=device_local_modified file=$deviceName actual_sha16=$actualSha16 hint=the_device_file_was_changed_locally_and_the_installer_kept_it"
+      if ($StrictDevice) {
+        Say "FAIL reason=device_local_modified file=$deviceName actual_sha16=$actualSha16 hint=the_device_file_was_changed_locally_reinstall_the_kit_with_-Force_to_use_the_shipped_one"
+        exit 2
+      }
+      continue
+    }
     if ($actualSha -eq $expectedSha) {
       Say "DEVICE_SHA ok=$deviceName sha16=$actualSha16"
     } else {
