@@ -849,7 +849,7 @@ $ans18 = [ordered]@{
   write_set_deny = @('secrets/')
   gate_command = 'pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\gate-check.ps1'
   gate_verdict_field = 'GATE_VERDICT=PASS'
-  model_primary = 'minimax/MiniMax-M3'
+  model_primary = 'minimax/MiniMax-M3.1-Flash'
 }
 [IO.File]::WriteAllText($ans18Path, (($ans18 | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"), (New-Object Text.UTF8Encoding($false)))
 $c18b = Run $installer @('-RepoRoot', $r18, '-Target', 'adapt batch', '-PlanDoc', 'docs\plan-18.md', '-MaxStages', '2', '-AnswersFile', 'docs\relay\adaptation-answers.json')
@@ -880,7 +880,7 @@ $ans18d = [ordered]@{
   concurrency_check = 'pwsh -NoProfile -ExecutionPolicy Bypass -File docs\relay\relay-lock.ps1 -Action status'
   gate_command = 'pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\gate-check.ps1'
   gate_verdict_field = 'GATE_VERDICT=PASS'
-  model_primary = 'minimax/MiniMax-M3'
+  model_primary = 'minimax/MiniMax-M3.1-Flash'
   model_fallback_day = 'custom_provider:provider-aa5659/auto'
   model_fallback_night = 'custom_provider:provider-aa5659/deepseek-v4.1-flash-1017'
 }

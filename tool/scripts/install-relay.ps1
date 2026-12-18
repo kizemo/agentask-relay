@@ -458,7 +458,7 @@ function Get-AdaptationProbe {
     concurrency_check    = 'pwsh -NoProfile -ExecutionPolicy Bypass -File docs\relay\relay-lock.ps1 -Action status'
     gate_command         = $gate
     gate_verdict_field   = 'none'
-    model_primary        = 'minimax/MiniMax-M3'
+    model_primary        = 'minimax/MiniMax-M3.1-Flash'
     model_fallback_day   = 'custom_provider:provider-aa5659/auto'
     model_fallback_night = 'custom_provider:provider-aa5659/deepseek-v4.1-flash-1017'
   }
