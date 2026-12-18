@@ -3728,3 +3728,11 @@ b45 判别性（好/坏样本各跑一次）：① **分叉机检** —— 同�
 **本轮留证**：raw `tool\references\selftest-2026-12-18-b52.txt` ＋ 摘要 `tool\references\selftest-2026-12-18-b52.md` ＋ 本轮交接 `handoff-2026-12-18-b52.md`。接力 prompt 按用户口径写在回答正文里、**不另建文件**。
 
 **下一环候选**：① **真链验收**（继承 B51 候选①）：真链跑一环，验证末环结束**无人在场**也能拿到 `chain-status.json` + handoff/prompt 自动更新 + 桌面通知；② **429 真实文本取证**（继承 B51 候选②）；③ **R7 真链取证**（继承 B51 候选③）；④ **ecclaw 侧装置按 R8 校验和重装**（继承 B51 候选⑤，**不要手工覆盖**）；⑤ **描述符升级路径**：`state` 之外再记「谁改的/什么时候」，或给 `local_modified` 加「官方件已发布新版本」的提示（当前 `local_modified` 是**永久保留**，人不主动 `-Force` 就一直用旧件）；⑥ 沿用未结项：B49 候选①（真链自动接管验收）、②（回合信号真运行时取证）、锁 permit TTL 可配化（人工验收点）、看门狗 `-AutoRespawn`、F7 的 capture 两文件改读描述符、F8（ecclaw 侧）。
+
+**提交与推送（2026-12-18 收口）**：
+- 提交 `ee756ed`（`feat(relay): keep local device edits across repeated installs (descriptor state field)`，父提交 `cc08202` = B51；12 件变更 / +1468 / −50）。
+- 首次 `git push origin main` ⇒ `schannel: failed to receive handshake`（EXIT=128；本机全局代理 `http(s).proxy=http://127.0.0.1:7897` 掐断 TLS，见工具坑 ⑫）⇒ 一次性 `git -c http.proxy= -c https.proxy= push origin main` ⇒ `cc08202..ee756ed  main -> main`（EXIT=0）。
+- 硬判据盘上回读：本地 `git rev-parse HEAD` ＝ `git ls-remote origin refs/heads/main` ＝ `ee756ed1aaffe27bdf8da00c450404b7fed7f894`（`PUSH_VERIFIED=True`），推送后工作树 `dirty_files=0`。
+- 本段（记账）与 `MANIFEST.txt` 的时间戳刷新随**下一个记账提交**一并入库并 push（该提交的 sha 以 `git log --oneline -1` 与 `git ls-remote` 复核为准，不在本文预写）。
+
+**两侧生效口径（不需重启软件）**：MiniMax Code 活根 `D:\Users\Duanyi\.minimax\skills\agentask-relay` 与 cc-haha 三处 `…\.claude\skills\agentask-relay` **均已同步到 B52 版本**（各 142 件、逐件同集；`SKILL.md` sha16 `528367ED063EDF17`、安装器 `8D66CD9373B44979`、启动器 `44CBC08D4AD26F58`、协议 `A241B6D6DAB3B623`，两份 B52 留证逐根到位）⇒ **新会话立即生效，无需重启 MiniMax Code 或 cc-haha**。技能文档按**会话载入**（非常驻进程）⇒ **只有已在旧会话里载入过旧 SKILL.md 文本的那个会话**需要**开新会话**才看得到新文字；已在跑的会话不受影响、也不会被自动改写。

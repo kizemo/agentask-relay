@@ -1,5 +1,5 @@
 # MANIFEST.txt - agentask-relay relay corpus (content inventory, self-excluded)
-# generated: 2026-12-18 15:51:17
+# generated: 2026-12-18 15:53:16
 # format: sha16(sha256 first 16 hex) | bytes | relpath   [LF, no BOM]
 # refresh: pwsh -File scripts\refresh-manifest.ps1  (run last in any round)
 F411F9554EC9F026 | 378 | .gitattributes
@@ -37,7 +37,7 @@ F1484D665E27B4C4 | 11187 | handoff-2026-12-18-b52.md
 34BECA4B8BD8D172 | 8072 | handoff-2026-12-18.md
 8248379B6F557F34 | 21778 | handoff-b49-2026-12-17.md
 329B8856CE5EF059 | 11956 | handoff-b50-2026-12-17.md
-82411D4C00287431 | 417125 | HANDOFF.md
+6955590D778B4A72 | 418769 | HANDOFF.md
 64526DDA977D2D71 | 3637 | prompt-agentask-relay-fix-2026-12-18.md
 A241B6D6DAB3B623 | 76222 | protocol\AGENT-RELAY.md
 7A9F0F01D624E1D0 | 1823 | protocol\practilog-agents-pointer.md
